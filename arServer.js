@@ -14,7 +14,11 @@ const PORT = 5180;
 const KEEP = 24; // models held in memory
 const LIMIT = 250 * 1024 * 1024;
 const TYPES = { glb: 'model/gltf-binary', usdz: 'model/vnd.usdz+zip', json: 'application/json' };
-const PAGE = new URL('./public/ar.html', import.meta.url); // the same phone page as on the deployed site
+// The same phone page and floor placement as on the deployed site
+const PAGES = {
+  '/ar.html': [new URL('./public/ar.html', import.meta.url), 'text/html; charset=utf-8'],
+  '/arfloor.js': [new URL('./public/arfloor.js', import.meta.url), 'text/javascript; charset=utf-8'],
+};
 
 const models = new Map(); // id -> { glb, usdz, json }
 let sharing = null;
@@ -34,10 +38,10 @@ function share() {
       if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
       const path = req.url.split('?')[0];
       const [, id, ext] = /^\/([a-f0-9]{16})\.(glb|usdz|json)$/.exec(path) || [];
-      const body = path === '/ar.html' ? await readFile(PAGE) : models.get(id)?.[ext];
+      const body = PAGES[path] ? await readFile(PAGES[path][0]) : models.get(id)?.[ext];
       if (!body) return res.writeHead(404).end('Not found. Show the QR code again on the computer.');
       res.writeHead(200, {
-        'Content-Type': ext ? TYPES[ext] : 'text/html; charset=utf-8',
+        'Content-Type': ext ? TYPES[ext] : PAGES[path][1],
         'Content-Length': Buffer.byteLength(body),
         'Access-Control-Allow-Origin': '*',
       });

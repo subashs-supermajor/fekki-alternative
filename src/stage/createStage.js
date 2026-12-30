@@ -128,7 +128,7 @@ const canvas=ren.domElement;el.prepend(canvas);canvas.setAttribute('aria-label',
  c.addEventListener('pointermove',e=>{const o=P.get(e.pointerId);if(!o)return;if(Math.hypot(e.clientX-sx,e.clientY-sy)>6&&tap){tap=false;c.dispatchEvent(new Event('turned'))}if(P.size==1){goal.az-=(e.clientX-o.clientX)*.008;goal.el+=(e.clientY-o.clientY)*.006}P.set(e.pointerId,e);if(P.size==2){const[a,b]=[...P.values()],g=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(gap)zoom(gap/g);gap=g}dirty=true});
  for(const n of['pointerup','pointercancel'])c.addEventListener(n,e=>{if(tap&&n=='pointerup')c.dispatchEvent(new CustomEvent('tap',{detail:[e.offsetX,e.offsetY]}));tap=false;P.delete(e.pointerId);gap=0});
  c.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001),e.offsetX,e.offsetY)},{passive:false})}
-function zoom(k,mx,my){const oldZ=goal.zoom,newZ=Math.max(.22,Math.min(1.8,oldZ*k));if(now&&mx!=null&&my!=null&&Math.abs(newZ-oldZ)>1e-5){ray.setFromCamera(new T.Vector2(mx/W*2-1,1-my/Hh*2),cam);const hit=ray.intersectObject(now.g,true).find(h=>h.object.visible);let pt=hit?hit.point:null;if(!pt){const pl=new T.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(V()).negate(),V(goal.v[0],goal.v[1],goal.v[2]));pt=ray.ray.intersectPlane(pl,V())}if(pt){const r=newZ/oldZ,t=V(goal.v[0],goal.v[1],goal.v[2]);if(r<1){t.lerp(pt,1-r)}else{const home=V(...now.p.view.at);t.lerp(home,Math.min(1,(r-1)*2.5))}goal.v[0]=t.x;goal.v[1]=t.y;goal.v[2]=t.z}}goal.zoom=newZ;dirty=true}
+function zoom(k){goal.zoom=Math.max(.22,Math.min(1.8,goal.zoom*k));dirty=true}
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 // A copy of the last frame fades out over the new one, so jumps never cut hard
 const ghost=document.createElement('canvas');ghost.className='ghost';ghost.setAttribute('aria-hidden','true');canvas.after(ghost);
@@ -162,6 +162,8 @@ async function exportModel(p){const m=make(p),L=Object.values(m.map),out=new T.G
  m.g.traverseVisible(o=>{if(!o.isMesh)return;const src=Array.isArray(o.material)?o.material[0]:o.material,mat=src.clone(),u=src.userData;mat.userData={};
   if(u.o!==undefined){mat.opacity=u.o||0;mat.transparent=u.t;mat.depthWrite=!u.t;if(u.em){mat.emissive.copy(u.em);mat.emissiveIntensity=u.ei}if(u.col)mat.color.copy(u.col)}
   if(mat.opacity<.02)return;
+  // A piece collapsed to a point cannot be seen, and would move the phone viewer's turning point
+  if(!o.isSkinnedMesh&&new T.Box3().setFromObject(o).getSize(V()).length()<.003)return;
   if(p.imported)bake(src,mat);
   let geo=o.geometry;
   // Skin and morphs are frozen in the shape they rest in

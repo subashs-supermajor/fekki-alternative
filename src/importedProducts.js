@@ -90,19 +90,34 @@ export function parseGltfBuffer(buffer) {
  * The space the model really takes up. Every vertex is measured, because the quick box of a tilted
  * part reaches below it, and a skinned mesh is drawn where its bones put it, not where it is stored.
  */
-function realBox(scene) {
-  const box = new T.Box3();
+function meshBoxes(scene) {
+  const boxes = [];
   const v = new T.Vector3();
   scene.traverse((obj) => {
     if (!obj.isMesh) return;
-    if (!obj.isSkinnedMesh) return box.expandByObject(obj, true);
+    if (!obj.isSkinnedMesh) return boxes.push(new T.Box3().expandByObject(obj, true));
     obj.skeleton.update();
+    const box = new T.Box3();
     for (let i = 0; i < obj.geometry.attributes.position.count; i++) {
       v.fromBufferAttribute(obj.geometry.attributes.position, i);
       obj.boneTransform(i, v);
       box.expandByPoint(v.applyMatrix4(obj.matrixWorld));
     }
+    boxes.push(box);
   });
+  return boxes;
+}
+
+/** A mesh collapsed to a point cannot be seen, but would pull the model's centre towards it. */
+function splitSpecks(boxes) {
+  const spans = boxes.map((b) => b.getSize(new T.Vector3()).length());
+  const smallest = Math.max(0, ...spans) * 0.002;
+  return { seen: boxes.filter((b, i) => spans[i] > smallest), specks: spans.some((s) => s <= smallest) };
+}
+
+function realBox(scene) {
+  const box = new T.Box3();
+  for (const part of splitSpecks(meshBoxes(scene)).seen) box.union(part);
   return box;
 }
 
@@ -165,7 +180,12 @@ export function hydrateProduct(record, gltf) {
   // Skinned models saved earlier were measured wrongly, so measure them again
   let skinned = false;
   gltf.scene.traverse((obj) => (skinned ||= Boolean(obj.isSkinnedMesh)));
-  if (skinned) record = { ...record, ...analyzeGltfScene(gltf.scene), parts };
+  gltf.scene.updateMatrixWorld(true);
+  // Centring saved with an older import is measured again where it could be off
+  if (skinned || splitSpecks(meshBoxes(gltf.scene)).specks) {
+    const fresh = analyzeGltfScene(gltf.scene);
+    record = { ...record, ...fresh, parts, view: { ...record.view, ...(skinned ? fresh.view : { at: fresh.view.at }) } };
+  }
   const { normScale, offset } = record;
   const catText = `${record.make || ''} ${record.name || ''}`.toLowerCase();
   const workMode = /skid|loader|excavator|caterpillar|cat|digger|tractor|backhoe|bulldozer/.test(catText)
