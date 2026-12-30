@@ -744,8 +744,27 @@ export async function renameImportedProduct(id, title) {
   });
 }
 
-export async function loadImportedProducts() {
-  const records = await readImportedRecords();
+/** Gives models saved before they had an owner to one account. */
+async function claim(records, owner) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    for (const record of records) tx.objectStore(STORE).put({ ...record, owner });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/**
+ * The models of one account. `ids` lists every saved ID, other accounts' too: a new model
+ * must not take one of them, or it would replace that model.
+ */
+export async function loadImportedProducts(user, firstOwner) {
+  const all = await readImportedRecords();
+  const unowned = all.filter((r) => !r.owner);
+  const heir = firstOwner || user;
+  if (unowned.length) await claim(unowned, heir);
+  const records = all.filter((r) => (r.owner || heir) === user);
 
   const hydrated = [];
   for (const rec of records) {
@@ -756,7 +775,7 @@ export async function loadImportedProducts() {
       console.warn('Failed to load imported model:', rec.id, err);
     }
   }
-  return hydrated;
+  return { products: hydrated, ids: all.map((r) => r.id) };
 }
 
 export async function saveImportedProduct(record) {

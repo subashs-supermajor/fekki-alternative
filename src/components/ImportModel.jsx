@@ -12,7 +12,7 @@ const slugify = (text) =>
     .replace(/[^a-z0-9]+/g, '')
     .slice(0, 24) || `model${Date.now().toString(36)}`;
 
-export default function ImportModel({ existingIds, existingNames, onSaved }) {
+export default function ImportModel({ owner, existingIds, existingNames, onSaved }) {
   const previewEl = useRef(null);
   const stageRef = useRef(null);
   const fileRef = useRef(null);
@@ -160,7 +160,9 @@ export default function ImportModel({ existingIds, existingNames, onSaved }) {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    const cleanId = slugify(id || name);
+    let cleanId = slugify(id || name);
+    // An ID the person did not type may belong to another account's model: take the next free one
+    if (!idTouched) for (let n = 2, base = cleanId; existingIds.includes(cleanId); n++) cleanId = `${base}${n}`;
     if (!name.trim()) {
       setError('Please enter a product name.');
       return;
@@ -185,6 +187,7 @@ export default function ImportModel({ existingIds, existingNames, onSaved }) {
       }
       const record = {
         id: cleanId,
+        owner,
         name: name.trim(),
         line: line.trim() || 'Imported 3D model.',
         make: make.trim() || 'Imported',

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getSession, logoutUser } from './auth.js';
+import { firstAccountId, getSession, logoutUser, SESSION_KEY } from './auth.js';
 import ArView from './components/ArView.jsx';
 import CreateAccount from './components/CreateAccount.jsx';
 import Home from './components/Home.jsx';
@@ -10,7 +10,7 @@ import { deleteImportedProduct, loadImportedProducts, renameImportedProduct } fr
 import { refreshHomePictures } from './homePictures.js';
 import { addressName, freeName, isTaken } from './names.js';
 import { PRODUCTS } from './products/index.js';
-import { useHashRoute } from './useHashRoute.js';
+import { go, useHashRoute } from './useHashRoute.js';
 
 export default function App() {
   const { page, productId, partId } = useHashRoute();
@@ -26,13 +26,18 @@ export default function App() {
   const [moved, setMoved] = useState(false);
   const [user, setUser] = useState(() => getSession());
   const [fresh, setFresh] = useState(''); // the model just imported, which opens on its QR code
+  const [savedIds, setSavedIds] = useState([]); // of every account, so that none is reused
+  const [loaded, setLoaded] = useState(false);
 
+  // Each account sees only the models it imported, next to the built-in ones
   useEffect(() => {
+    if (!user) return;
     const load = async () => {
-      const loaded = await loadImportedProducts();
+      const { products: own, ids } = await loadImportedProducts(user.id, firstAccountId());
+      setSavedIds(ids);
       // Models saved before names had to differ get a number
       const taken = PRODUCTS.map((p) => p.name);
-      for (const p of loaded) {
+      for (const p of own) {
         const name = freeName(p.name, taken);
         if (name !== p.name) {
           await renameImportedProduct(p.id, name);
@@ -40,7 +45,8 @@ export default function App() {
         }
         taken.push(name);
       }
-      setImported(loaded);
+      setImported(own);
+      setLoaded(true);
       const pictures = await refreshHomePictures();
       if (!Object.keys(pictures).length) return;
       // The same product objects are kept, so an open 3D view is not restarted
@@ -50,7 +56,19 @@ export default function App() {
       });
     };
     load().catch((err) => console.warn('Could not load imported models:', err));
+  }, [user?.id]);
+
+  // Another tab signed in or out: start over, so that this one does not keep the old account's work
+  useEffect(() => {
+    const changed = (e) => e.key === SESSION_KEY && location.reload();
+    addEventListener('storage', changed);
+    return () => removeEventListener('storage', changed);
   }, []);
+
+  // A link to a model this account does not have leads home
+  useEffect(() => {
+    if (loaded && user && page === 'viewer' && !product && !arProduct) go('');
+  }, [loaded, page, product, user]);
 
   // The 3D page's address shows the model's name. Replacing it adds no step to the Back button
   useEffect(() => {
@@ -69,11 +87,14 @@ export default function App() {
 
   const handleLogout = () => {
     logoutUser();
-    setUser(null);
+    // A fresh page: nothing of this account, such as a chosen colour, is left for the next one
+    history.replaceState(null, '', location.pathname);
+    location.reload();
   };
 
   const handleSaved = (newProduct) => {
     setImported((prev) => [...prev.filter((p) => p.id !== newProduct.id), newProduct]);
+    setSavedIds((prev) => [...prev, newProduct.id]);
     setFresh(newProduct.id);
   };
 
@@ -94,6 +115,7 @@ export default function App() {
   const handleDeleteImported = async (id) => {
     await deleteImportedProduct(id);
     setImported((prev) => prev.filter((p) => p.id !== id));
+    setSavedIds((prev) => prev.filter((saved) => saved !== id));
   };
 
   if (arProduct) {
@@ -117,7 +139,8 @@ export default function App() {
       />
       {page === 'import' && (
         <ImportModel
-          existingIds={allProducts.map((p) => p.id)}
+          owner={user.id}
+          existingIds={[...PRODUCTS.map((p) => p.id), ...savedIds]}
           existingNames={allProducts.map((p) => p.name)}
           onSaved={handleSaved}
         />

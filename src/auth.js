@@ -1,5 +1,5 @@
 const USERS_KEY = 'product_demos_users';
-const SESSION_KEY = 'product_demos_session';
+export const SESSION_KEY = 'product_demos_session';
 
 const readJson = (key, fallback) => {
   try {
@@ -12,6 +12,12 @@ const readJson = (key, fallback) => {
 
 export function getSession() {
   return readJson(SESSION_KEY, null);
+}
+
+/** The account made first on this browser. IDs are the time of creation, written in base 36. */
+export function firstAccountId() {
+  const ids = readJson(USERS_KEY, []).map((u) => u.id);
+  return ids.sort((a, b) => parseInt(a, 36) - parseInt(b, 36))[0] || '';
 }
 
 export function logoutUser() {
