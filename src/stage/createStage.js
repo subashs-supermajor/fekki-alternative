@@ -26,12 +26,12 @@ const scene=new T.Scene(),cam=new T.PerspectiveCamera(30,1,.05,40);
  const p=(x,y,z,w,h,i,soft=.22)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.ShaderMaterial({side:2,transparent:true,uniforms:{i:{value:i},s:{value:soft}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform float i,s;varying vec2 u;void main(){vec2 q=smoothstep(vec2(0.),vec2(s),u)*smoothstep(vec2(0.),vec2(s),1.-u);gl_FragColor=vec4(vec3(i),q.x*q.y);}'}));m.position.set(x,y,z);m.lookAt(0,0,0);e.add(m)};
  p(-1,7,-1,7,5,4.6);p(-7,2.6,2,2.6,6,7);p(7,2.4,3,1.8,5,3.4);p(2,3,-8,7,2.4,2.6);p(3,1.6,8,1.2,3.4,2.2);
  const g=new T.PMREMGenerator(ren);scene.environment=g.fromScene(e,.012,.1,60).texture}
-const KEY=new T.Vector3(-2.4,4.6,2.6),key=new T.DirectionalLight(0xfff3e4,1.28);key.position.copy(KEY);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.radius=4.5;key.shadow.bias=-.0003;key.shadow.normalBias=.015;
+const KEY=new T.Vector3(-2.4,4.6,2.6),key=new T.DirectionalLight(0xfff3e4,1.28);key.position.copy(KEY);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.radius=10;key.shadow.bias=-.0003;key.shadow.normalBias=.015;
 Object.assign(key.shadow.camera,{left:-3.4,right:3.4,top:3,bottom:-3,near:.5,far:12});scene.add(key,key.target);
 // Light from the whole room. Low hemisphere fill preserves depth and texture contrast; back-rim defines edges.
-const SKY=.85,sky=new T.DirectionalLight(0xf3f6ff,SKY/4),fill=new T.HemisphereLight(0xf3f6ff,0x9e958b,SKY*.16),rim=new T.DirectionalLight(0xf4f7ff,.42);rim.position.set(2.4,2.2,-3.2);sky.position.set(0,5,0);sky.castShadow=true;sky.shadow.mapSize.set(1024,1024);sky.shadow.radius=7;sky.shadow.bias=-.0006;sky.shadow.normalBias=.012;
+const SKY=.85,sky=new T.DirectionalLight(0xf3f6ff,SKY/4),fill=new T.HemisphereLight(0xf3f6ff,0x9e958b,SKY*.16),rim=new T.DirectionalLight(0xf4f7ff,.42);rim.position.set(2.4,2.2,-3.2);sky.position.set(0,5,0);sky.castShadow=true;sky.shadow.mapSize.set(1024,1024);sky.shadow.radius=14;sky.shadow.bias=-.0006;sky.shadow.normalBias=.012;
 Object.assign(sky.shadow.camera,{left:-3,right:3,top:3,bottom:-3,near:.3,far:12});scene.add(sky,sky.target,fill,rim);
-const dark={value:new T.Vector2(.14,0)},floor=new T.Mesh(new T.PlaneGeometry(40,40),new T.ShadowMaterial({opacity:1,color:0x1a1512}));floor.rotation.x=-Math.PI/2;floor.position.y=.002;floor.receiveShadow=true;scene.add(floor);const squares=floorGrid();scene.add(squares);
+const dark={value:new T.Vector2(.12,0)},floor=new T.Mesh(new T.PlaneGeometry(40,40),new T.ShadowMaterial({opacity:1,color:0x1a1512}));floor.rotation.x=-Math.PI/2;floor.position.y=.002;floor.receiveShadow=true;scene.add(floor);const squares=floorGrid();scene.add(squares);
 floor.material.onBeforeCompile=c=>{c.uniforms.dark=dark;c.fragmentShader=c.fragmentShader.replace('void main','uniform vec2 dark;\n#define SH(n) (1.-getShadow(directionalShadowMap[n],directionalLightShadows[n].shadowMapSize,directionalLightShadows[n].shadowBias,directionalLightShadows[n].shadowRadius,vDirectionalShadowCoord[n]))\nvoid main').replace('( 1.0 - getShadowMask() )','dot(dark,vec2(SH(0),SH(1)))')};
 // Smooth normals across small angles, keep real edges
 const soft=(g,deg=42)=>{g=g.index?g.toNonIndexed():g;const p=g.attributes.position,n=p.count,c=Math.cos(deg*Math.PI/180),A=V(),B=V(),C=V(),F=[],U=[],H=new Map,out=new Float32Array(n*3);
@@ -92,7 +92,7 @@ const cur={v:[0,.5,0,4,.6,.3],az:0,el:0,zoom:1.15,ex:0,gh:0,wk:0,pad:[0,0,0,0]},
 function make(p){if(made[p.id])return made[p.id];const g=new T.Group,map={};for(const d of p.parts)map[d.id]=new Part(d.id,d);p.build(id=>map[id].root,{rad,V,T,outline});for(const id in map){map[id].root.done();g.add(map[id].root.g)}g.scale.setScalar(p.scale||1);if(p.imported){g.updateMatrixWorld(true);const b=new T.Box3;g.traverse(m=>{if(!m.isMesh)return;const fm=Array.isArray(m.material)?m.material[0]:m.material;if(fm?.transparent)return;if(!m.isSkinnedMesh)return b.expandByObject(m,true);
  // A skinned mesh is drawn where its bones put it
  m.skeleton.update();const v=new T.Vector3();for(let i=0;i<m.geometry.attributes.position.count;i++){v.fromBufferAttribute(m.geometry.attributes.position,i);m.boneTransform(i,v);b.expandByPoint(v.applyMatrix4(m.matrixWorld))}});if(b.isEmpty())b.setFromObject(g,true);if(Number.isFinite(b.min.y))g.position.y=-b.min.y}return made[p.id]={g,map,p,zones:null}}
-function open(p,first){const m=make(p);if(now!=m){fade();if(now)holder.remove(now.g);holder.add(m.g);now=m;parts=Object.values(m.map);clock=0;goal.wk=0}asmStep=-1;asmT=0;ruler.clear();color(p.colours[p.colour]);frameColor(p.frames?.[p.frame]);sel=new Set;frameUp();if(first)snap();posed='';dirty=true}
+function open(p,first){const m=make(p);if(now!=m){fade();if(now)holder.remove(now.g);holder.add(m.g);now=m;parts=Object.values(m.map);clock=0;goal.wk=0}asmStep=-1;asmT=0;clearRuler();rulerMid=rulerPx=rulerBox=null;color(p.colours[p.colour]);frameColor(p.frames?.[p.frame]);sel=new Set;frameUp();if(first)snap();posed='';dirty=true}
 function color(c){if(now){for(const q of parts)if(q.mats.paint)q.mats.paint.color.set(c);wear(now.zones?.body,c)}dirty=true}
 function frameColor(c){if(now)wear(now.zones?.frame,c);dirty=true}
 function pose(){if(asmStep>=0){for(let i=0;i<parts.length;i++){const q=parts[i];if(i>asmStep){q.root.g.visible=false;continue}q.root.g.visible=true;if(i<asmStep)q.root.g.position.set(0,0,0);else{const ease=1-Math.pow(1-asmT,3),off=q.e.lengthSq()>.0001?q.e:V(0,.35,0);q.root.g.position.copy(off).multiplyScalar(1-ease)}for(const m of Object.values(q.mats)){const u=m.userData;if(m.transparent!=u.t){m.transparent=u.t;m.needsUpdate=true}m.depthWrite=!u.t;m.opacity=u.o;m.emissive.copy(u.em);m.emissiveIntensity=u.ei}}return}
@@ -101,7 +101,7 @@ function pose(){if(asmStep>=0){for(let i=0;i<parts.length;i++){const q=parts[i];
 let posed='';key.shadow.autoUpdate=sky.shadow.autoUpdate=false;
 const fitted=()=>{const[pt,pr,pb,pl]=cur.pad,fw=Math.max(80,W-pl-pr),fh=Math.max(80,Hh-pt-pb);return Math.max(Hh/fh,1.12*Hh/fw)};
 function draw(){const t=[cur.ex,cur.wk,clock,now.p.id].join();if(t!=posed)key.shadow.needsUpdate=sky.shadow.needsUpdate=true;posed=t;const[pt,pr,pb,pl]=cur.pad,[x,y,z,d,az,e]=cur.v,A=az+cur.az,El=Math.max(-.12,Math.min(1.45,e+cur.el)),D=d*fitted()*cur.zoom;
- cam.setViewOffset(W,Hh,(pr-pl)/2,(pb-pt)/2,W,Hh);cam.position.set(x+Math.sin(A)*Math.cos(El)*D,Math.max(.03,y+Math.sin(El)*D),z+Math.cos(A)*Math.cos(El)*D);cam.lookAt(x,y,z);cam.updateMatrixWorld();ren.render(scene,cam)}
+ cam.setViewOffset(W,Hh,(pr-pl)/2,(pb-pt)/2,W,Hh);cam.position.set(x+Math.sin(A)*Math.cos(El)*D,Math.max(.03,y+Math.sin(El)*D),z+Math.cos(A)*Math.cos(El)*D);cam.lookAt(x,y,z);cam.updateMatrixWorld();layRuler();placeLabels();ren.render(scene,cam)}
 // When nothing moves, many pictures are averaged. Each one uses a slightly different light and camera position,
 // so shadows, corners and edges become as soft as in a real photo. It costs nothing once it is done.
 const DONE=matchMedia('(pointer:coarse)').matches?64:96,SHOWN=20,still={n:0,t:0,wait:0,max:ren.extensions.has('EXT_color_buffer_half_float')||ren.extensions.has('EXT_color_buffer_float')?DONE:0};let one,sum,mix,out;const quad=new T.Mesh(new T.PlaneGeometry(2,2)),qs=new T.Scene(),qc=new T.OrthographicCamera(-1,1,1,-1,0,1);quad.frustumCulled=false;qs.add(quad);
@@ -112,10 +112,10 @@ function setup(){const o={type:T.HalfFloatType,minFilter:T.NearestFilter,magFilt
 function sample(){if(!one)setup();const w=ren.domElement.width,h=ren.domElement.height,i=still.n+1;if(one.width!=w||one.height!=h){one.setSize(w,h);sum.setSize(w,h)}
  const pr=w/W,[pt,pR,pb,pl]=cur.pad;cam.setViewOffset(W,Hh,(pR-pl)/2+(hal(i,2)-.5)/pr,(pb-pt)/2+(hal(i,3)-.5)/pr,W,Hh);
  const a=hal(i,5)*6.2832,r=Math.sqrt(hal(i,7))*.75;key.position.set(KEY.x+Math.cos(a)*r*.87,KEY.y+Math.sin(a)*r*.4,KEY.z+Math.cos(a)*r*.45-Math.sin(a)*r*.4);
- const z=Math.sqrt(.16+.84*(i*.754877%1)),q=i*.569840%1*6.2832,c=Math.sqrt(1-z*z);sky.position.set(Math.cos(q)*c*5,z*5,Math.sin(q)*c*5);sky.intensity=SKY/2/z;fill.intensity=0;const kr=key.shadow.radius,sr=sky.shadow.radius;key.shadow.radius=2.5;sky.shadow.radius=7;dark.value.set(.12,.25);
+ const z=Math.sqrt(.16+.84*(i*.754877%1)),q=i*.569840%1*6.2832,c=Math.sqrt(1-z*z);sky.position.set(Math.cos(q)*c*5,z*5,Math.sin(q)*c*5);sky.intensity=SKY/2/z;fill.intensity=0;const kr=key.shadow.radius,sr=sky.shadow.radius;key.shadow.radius=4.5;sky.shadow.radius=14;dark.value.set(.10,.22);
  key.shadow.needsUpdate=sky.shadow.needsUpdate=true;posed='';ren.setRenderTarget(one);ren.setClearColor(0,0);ren.clear();ren.render(scene,cam);
  quad.material=mix;ren.setRenderTarget(sum);const ac=ren.autoClear;ren.autoClear=!still.n;ren.render(qs,qc);ren.autoClear=ac;ren.setRenderTarget(null);still.n=i;
- key.position.copy(KEY);sky.position.set(0,5,0);sky.intensity=SKY/4;fill.intensity=SKY*.16;key.shadow.radius=kr;sky.shadow.radius=sr;dark.value.set(.14,0);
+ key.position.copy(KEY);sky.position.set(0,5,0);sky.intensity=SKY/4;fill.intensity=SKY*.16;key.shadow.radius=kr;sky.shadow.radius=sr;dark.value.set(.12,0);
  if(i>=Math.min(SHOWN,still.max)){if(i==Math.min(SHOWN,still.max))fade();out.uniforms.k.value=1/i;quad.material=out;ren.render(qs,qc)}}
 function settle(dt){if(!W||still.n>=still.max||(still.wait+=dt)<.12)return;const t=performance.now();sample();
  // Slow phone: make fewer pictures
@@ -152,8 +152,13 @@ function thumbs(p){const m=make(p),out={},s=new T.Scene;s.environment=scene.envi
  for(const q of L)q.root.g.visible=true;s.remove(m.g);if(par)par.add(m.g);ren.shadowMap.enabled=sh;posed='';size();return out}
 function dispose(){stageRO.disconnect();canvas.remove();ghost.remove();ren.dispose();ren.forceContextLoss()}
 function assemble(step){if(!now)return;if(step<0||step>=parts.length){asmStep=-1;asmT=0;sel=new Set;goal.gh=0;frameUp(true);dirty=true;return}asmStep=step;asmT=0;goal.ex=0;goal.wk=0;goal.gh=0;sel=new Set([parts[step].id]);frameUp(false);sel=new Set();dirty=true}
-function measure(){if(!now)return null;now.g.updateMatrixWorld(true);const b=new T.Box3().setFromObject(now.g),s=b.getSize(V());return{x:Number(s.x.toFixed(2)),y:Number(s.y.toFixed(2)),z:Number(s.z.toFixed(2)),box:b}}
-let rulerMid=null;
+let sized=null;
+function measure(){if(!now)return null;const key=[now.p.id,cur.ex.toFixed(2),cur.wk>0,asmStep].join();if(sized?.key===key)return sized.value;
+ now.g.updateMatrixWorld(true);const b=new T.Box3,one=new T.Box3;
+ // Hidden pieces, and ones collapsed to a point, would push the lines away from the model
+ now.g.traverseVisible(o=>{if(!o.isMesh||(o.material.userData?.o??1)<.02)return;one.setFromObject(o,true);if(!o.isSkinnedMesh&&one.getSize(V()).length()<.003)return;b.union(one)});
+ const s=b.getSize(V()),value={x:Number(s.x.toFixed(2)),y:Number(s.y.toFixed(2)),z:Number(s.z.toFixed(2)),box:b};sized={key,value};return value}
+let rulerMid=null,rulerPx=null,rulerBox=null,rulerSides='';
 // The product as plain files for a phone: at rest, put together, solid, standing on the floor in metres
 async function exportModel(p){const m=make(p),L=Object.values(m.map),out=new T.Group;
  for(const q of L){q.root.g.visible=true;q.root.g.position.set(0,0,0)}
@@ -196,22 +201,21 @@ function assemblyClip(list,held,scale){const used=list.filter(q=>held.has(q)),st
   tracks.push(new T.VectorKeyframeTrack(g.uuid+'.position',times,moved.flatMap(m=>[from.x*m,from.y*m,from.z*m])),
    new T.VectorKeyframeTrack(g.uuid+'.scale',times,size.flatMap(s=>[s,s,s])))});
  return{clip:new T.AnimationClip('assembly',end,tracks),steps}}
-function setRuler(on){ruler.clear();rulerMid=null;if(!on||!now){dirty=true;return}const m=measure();if(!m)return;const{min,max}=m.box,pad=.1,gxMax=Math.max(1.28,max.x+pad),gxMin=Math.min(-1.28,min.x-pad),gzMax=Math.max(1.28,max.z+pad),y0=.005,tk=.03,mat=new T.LineBasicMaterial({color:0x151210,transparent:true,opacity:.8});
- const addLine=(a,b)=>ruler.add(new T.Line(new T.BufferGeometry().setFromPoints([V(...a),V(...b)]),mat));
- // X width line (front edge outside grid) + end ticks
- addLine([min.x,y0,gzMax],[max.x,y0,gzMax]);
- addLine([min.x,y0,gzMax-tk],[min.x,y0,gzMax+tk]);
- addLine([max.x,y0,gzMax-tk],[max.x,y0,gzMax+tk]);
- // Y height line (right-front corner outside grid) + end ticks
- addLine([gxMax,min.y,gzMax],[gxMax,max.y,gzMax]);
- addLine([gxMax-tk,min.y,gzMax],[gxMax+tk,min.y,gzMax]);
- addLine([gxMax-tk,max.y,gzMax],[gxMax+tk,max.y,gzMax]);
- // Z depth line (left edge outside grid) + end ticks
- addLine([gxMin,y0,min.z],[gxMin,y0,max.z]);
- addLine([gxMin-tk,y0,min.z],[gxMin+tk,y0,min.z]);
- addLine([gxMin-tk,y0,max.z],[gxMin+tk,y0,max.z]);
- rulerMid={x:V((min.x+max.x)/2,y0,gzMax),y:V(gxMax,(min.y+max.y)/2,gzMax),z:V(gxMin,y0,(min.z+max.z)/2)};
- dirty=true}
-function rulerScreen(){if(!rulerMid||!W||!Hh)return null;const proj=p=>{const v=p.clone().project(cam);return[(v.x*.5+.5)*W,(-v.y*.5+.5)*Hh]};return{x:proj(rulerMid.x),y:proj(rulerMid.y),z:proj(rulerMid.z)}}
+function setRuler(on){clearRuler();rulerMid=null;rulerPx=null;rulerBox=on&&now?measure().box:null;rulerSides='';goal.zoom=on?1.2:1;dirty=true}
+function clearRuler(){for(const line of ruler.children)line.geometry.dispose();ruler.clear()}
+// The lines stand just outside the model, on the sides that face the camera: width and depth along the
+// floor in front, height at whichever side corner is further right, so that it never crosses the model
+function layRuler(){if(!rulerBox)return;const{min,max}=rulerBox,pad=.09,y0=.005,tk=.03,cx=(min.x+max.x)/2,cz=(min.z+max.z)/2;
+ const X=s=>s>0?max.x+pad:min.x-pad,Z=s=>s>0?max.z+pad:min.z-pad,sx=cam.position.x>=cx?1:-1,sz=cam.position.z>=cz?1:-1;
+ const across=(a,b)=>V(X(a),min.y,Z(b)).project(cam).x,[hx,hz]=across(sx,-sz)>across(-sx,sz)?[sx,-sz]:[-sx,sz];
+ const sides=[sx,sz,hx,hz].join();if(sides===rulerSides)return;rulerSides=sides;clearRuler();
+ const mat=new T.LineBasicMaterial({color:0x151210,transparent:true,opacity:.8}),addLine=(a,b)=>ruler.add(new T.Line(new T.BufferGeometry().setFromPoints([V(...a),V(...b)]),mat));
+ const front=Z(sz),side=X(sx),x=X(hx),z=Z(hz);
+ addLine([min.x,y0,front],[max.x,y0,front]);for(const e of[min.x,max.x])addLine([e,y0,front-tk],[e,y0,front+tk]);
+ addLine([side,y0,min.z],[side,y0,max.z]);for(const e of[min.z,max.z])addLine([side-tk,y0,e],[side+tk,y0,e]);
+ addLine([x,min.y,z],[x,max.y,z]);for(const e of[min.y,max.y])addLine([x-tk,e,z],[x+tk,e,z]);
+ rulerMid={x:V(cx,y0,front),y:V(x,(min.y+max.y)/2,z),z:V(side,y0,cz)}}
+function rulerScreen(){return rulerPx}
+function placeLabels(){if(!rulerMid||!W||!Hh)return;const proj=p=>{const v=p.clone().project(cam);return[Math.round((v.x*.5+.5)*W),Math.round((-v.y*.5+.5)*Hh)]};rulerPx={x:proj(rulerMid.x),y:proj(rulerMid.y),z:proj(rulerMid.z)}}
 return{canvas,open,color,frameColor,grid(x){squares.visible=x;dirty=true},choose,pick,thumbs,tick,snap,dispose,assemble,measure,exportModel,setRuler,rulerScreen,home(){frameUp(true)},pad(...p){goal.pad=p;dirty=true},get apart(){return goal.ex},set apart(x){goal.ex=x;if(x)goal.wk=0;frameUp()},get work(){return goal.wk},set work(x){goal.wk=x;if(x){goal.ex=0;clock=0}frameUp()},still(n){while(still.n<Math.min(n,still.max)){still.wait=1;sample()}}}
 }
