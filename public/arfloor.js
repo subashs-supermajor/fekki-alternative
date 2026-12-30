@@ -1,6 +1,6 @@
 /**
  * AR placement for phones whose browser can find the floor itself (WebXR: Android Chrome).
- * Scan the floor, see green or red, tap to place at real size, pinch to resize.
+ * Scan the floor, tap to place at real size, pinch to zoom, drag to turn, Assemble.
  * iPhone browsers have no WebXR, so ar.html opens Apple's own AR viewer there instead.
  */
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.149.0/+esm';
@@ -13,15 +13,6 @@ const LEVEL = 0.06; // height difference still counted as the same flat floor
 const RAYS = [-0.35, 0, 0.35].flatMap((x) => [-0.35, 0, 0.35].map((y) => [x, y]));
 const GREEN = 0x1f9d4c;
 const RED = 0xd93a2b;
-
-const ICONS = {
-  Back: '<path d="M15 5l-7 7 7 7"/>',
-  Next: '<path d="M9 5l7 7-7 7"/>',
-  Pause: '<path d="M9 6v12M15 6v12"/>',
-  Play: '<path d="M8 5.5v13l10.5-6.5z"/>',
-  Replay: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/>',
-  Close: '<path d="M6 6l12 12M18 6L6 18"/>',
-};
 
 const floor = new Map(); // "x,z" -> scanned point of an upward-facing surface
 
@@ -60,17 +51,24 @@ function fits(at, width, depth, yaw) {
 }
 
 const STYLE = `
-#xr{position:fixed;inset:0;z-index:10;display:none;touch-action:none;color:#151210;text-align:center;font:600 16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+#xr{position:fixed;inset:0;z-index:10;display:none;touch-action:none;color:#fff;text-align:center;font:600 16px Figtree,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 #xr.on{display:block}
-#xr .top{position:absolute;top:16px;left:16px;right:70px}
-#xr .bottom{position:absolute;left:12px;right:12px;bottom:24px}
-#xr .pill{display:inline-block;background:rgba(255,255,255,.94);border-radius:18px;padding:9px 16px}
-#xr .pill.green{background:#1f9d4c;color:#fff}
-#xr .pill.red{background:#d93a2b;color:#fff}
-#xr #xr-exit{position:absolute;top:12px;right:12px}
-#xr small{display:block;font-weight:400;font-size:12px}
-#xr #xr-card{margin-bottom:10px}
+#xr #xr-exit{position:absolute;top:16px;left:16px;width:48px;min-height:48px;padding:0;border-radius:50%;background:rgba(21,18,16,.55)}
+#xr .pill{display:inline-block;border-radius:22px;padding:10px 18px;background:rgba(21,18,16,.7)}
+#xr .pill.green{background:#1f9d4c}
+#xr .pill.red{background:#d93a2b}
+#xr .top{position:absolute;top:20px;left:72px;right:72px}
+#xr #xr-guide{position:absolute;left:0;right:0;top:44%;pointer-events:none;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+#xr #xr-square{display:block;margin:0 auto;width:64%;max-width:300px;fill:none;stroke:#fff;stroke-width:3;filter:drop-shadow(0 1px 4px rgba(0,0,0,.5))}
+#xr #xr-phone{display:block;margin:-46px auto 14px;width:44px;height:80px;animation:sweep 1.8s ease-in-out infinite alternate}
+#xr p{margin:0;padding:0 20px}
+@keyframes sweep{from{transform:translateX(-46px) rotate(-7deg)}to{transform:translateX(46px) rotate(7deg)}}
+#xr .bottom{position:absolute;left:12px;right:12px;bottom:20px;display:flex;flex-direction:column;align-items:center;gap:10px}
+#xr .bottom .assemble{min-width:180px;background:#fff}
 #xr .hidden{display:none !important}`;
+
+const PHONE = `<svg id="xr-phone" viewBox="0 0 44 80" aria-hidden="true"><rect x="2" y="2" width="40" height="76" rx="8" fill="#151210" stroke="#fff" stroke-width="3"/><path d="M22 30l9 5v10l-9 5-9-5V35zM13 35l9 5 9-5M22 40v10" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const DOTS = 3000;
 
 function createFloorAR(info) {
   const style = document.createElement('style');
@@ -79,31 +77,28 @@ function createFloorAR(info) {
   const ui = document.createElement('div');
   ui.id = 'xr';
   ui.innerHTML =
-    '<div class="top"><div class="pill" id="xr-status" role="status"></div></div>' +
-    '<button class="alt icon" id="xr-exit"></button>' +
-    '<div class="bottom"><div class="pill hidden" id="xr-size"></div>' +
-    '<div id="xr-steps" class="hidden"><div class="pill" id="xr-card" aria-live="polite"></div><div>' +
-    '<button class="alt icon" id="xr-prev"></button> <button class="alt icon" id="xr-pause"></button> ' +
-    '<button class="alt icon" id="xr-next"></button> <button class="alt icon" id="xr-done"></button></div></div>' +
-    '<div><button class="alt hidden" id="xr-assemble">Assemble</button> <button class="alt hidden" id="xr-move">Move</button></div></div>';
+    '<div id="xr-guide"><svg id="xr-square" viewBox="0 0 200 90" aria-hidden="true"><path d="M48 4h104l44 82H4z"/></svg>' +
+    PHONE + '<p id="xr-status" role="status"></p></div>' +
+    `<button id="xr-exit" aria-label="Close">${window.iconSVG('Close')}</button>` +
+    '<div class="top"><div class="pill hidden" id="xr-note"></div></div>' +
+    '<div class="bottom" id="xr-bottom"><div class="pill hidden" id="xr-size"></div></div>';
   document.body.appendChild(ui);
   const el = (id) => ui.querySelector(`#xr-${id}`);
   const show = (id, on) => el(id).classList.toggle('hidden', !on);
-  const label = (id, name) => {
-    el(id).innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-    el(id).setAttribute('aria-label', name);
-  };
-  label('exit', 'Close');
-  label('prev', 'Back');
-  label('next', 'Next');
-  label('done', 'Close');
-  // A tap on a button must not also place the model
-  for (const b of ui.querySelectorAll('button')) b.addEventListener('beforexrselect', (e) => e.preventDefault());
+  // A tap on a control must not also place or move the model
+  ui.addEventListener('beforexrselect', (e) => {
+    if (e.target.closest && e.target.closest('button,.card,.bar')) e.preventDefault();
+  });
 
-  const say = (text, tone) => {
-    el('status').textContent = text;
-    el('status').className = `pill ${tone || ''}`;
-  };
+  let noteTimer = 0;
+  // A short message at the top; with no time it stays until replaced
+  function note(text, tone, time) {
+    clearTimeout(noteTimer);
+    show('note', !!text);
+    el('note').textContent = text;
+    el('note').className = `pill ${tone || ''}${text ? '' : ' hidden'}`;
+    if (time) noteTimer = setTimeout(() => show('note', false), time);
+  }
 
   let renderer;
   let scene;
@@ -114,16 +109,15 @@ function createFloorAR(info) {
   let edge;
   let mixer;
   let action;
+  let steps = null;
+  let dots; // little circles over the floor found so far
+  const dotted = new Set();
   let size;
   let session = null;
   let sources = [];
   let spot = null; // where the marker is, and whether the model fits there
   let placed = false;
   let scale = 1;
-  let step = -1;
-  let time = 0;
-  let playing = false;
-  let rest = 0;
 
   async function load() {
     const gltf = await new GLTFLoader().loadAsync(info.glb);
@@ -165,7 +159,11 @@ function createFloorAR(info) {
     edge = new THREE.LineSegments(new THREE.EdgesGeometry(plane), new THREE.LineBasicMaterial());
     marker.add(fill, edge);
     marker.visible = false;
-    scene.add(holder, marker);
+    dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.011, 10).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }), DOTS);
+    dots.count = 0;
+    dots.frustumCulled = false;
+    scene.add(dots, holder, marker);
 
     const clip = gltf.animations.find((a) => a.name === 'assembly');
     if (clip && info.steps && info.steps.length > 1) {
@@ -178,51 +176,40 @@ function createFloorAR(info) {
 
   const pose = (t) => {
     if (!mixer) return;
-    time = t;
     action.time = t;
     mixer.update(0);
   };
-  const settled = (n) => info.intro + (n + 0.85) * info.seconds;
 
-  function goStep(n, from) {
-    step = n;
-    playing = true;
-    rest = 0;
-    el('card').innerHTML = '<small></small><span></span>';
-    el('card').firstChild.textContent = `Step ${n + 1} of ${info.steps.length}`;
-    el('card').lastChild.textContent = info.steps[n];
-    el('prev').disabled = n === 0;
-    el('next').disabled = n === info.steps.length - 1;
-    label('pause', 'Pause');
-    pose(from === undefined ? info.intro + n * info.seconds + 0.01 : from);
-  }
-
-  function assembling(on) {
-    show('steps', on);
-    show('assemble', !on && placed && !!mixer);
-    if (on) return goStep(0);
-    playing = false;
-    step = -1;
-    pose(0);
-  }
-
-  function play(seconds) {
-    if (!playing) return;
-    if (time < settled(step)) return pose(Math.min(settled(step), time + seconds));
-    rest += seconds;
-    if (rest < 0.9) return;
-    if (step < info.steps.length - 1) return goStep(step + 1);
-    playing = false;
-    label('pause', 'Replay');
+  function dot(p) {
+    for (let dx = -2; dx <= 2; dx++)
+      for (let dz = -2; dz <= 2; dz++) {
+        const x = Math.round(p.x / CELL) + dx;
+        const z = Math.round(p.z / CELL) + dz;
+        const key = `${x},${z}`;
+        if (dotted.has(key) || dots.count >= DOTS) continue;
+        dotted.add(key);
+        dots.setMatrixAt(dots.count++, new THREE.Matrix4().setPosition(x * CELL, p.y + 0.001, z * CELL));
+        dots.instanceMatrix.needsUpdate = true;
+      }
   }
 
   function scanning() {
     placed = false;
+    spot = null;
     holder.visible = false;
-    assembling(false);
-    show('assemble', false);
-    show('move', false);
-    say('Point at the floor and move the phone slowly');
+    if (steps) {
+      steps.close();
+      steps.button.classList.add('hidden');
+    }
+    floor.clear();
+    dotted.clear();
+    dots.count = 0;
+    dots.visible = true;
+    show('guide', true);
+    show('square', true);
+    show('phone', true);
+    el('status').textContent = 'Move your device to start';
+    note('');
   }
 
   function place() {
@@ -234,9 +221,10 @@ function createFloorAR(info) {
     holder.rotation.y = spot.yaw;
     holder.visible = true;
     marker.visible = false;
-    show('assemble', !!mixer);
-    show('move', true);
-    say('Pinch to resize. Drag with one finger to turn');
+    dots.visible = false;
+    show('guide', false);
+    if (steps) steps.button.classList.remove('hidden');
+    note('Pinch to zoom', '', 2500);
   }
 
   let sizeTimer = 0;
@@ -250,41 +238,33 @@ function createFloorAR(info) {
     sizeTimer = setTimeout(() => show('size', false), 1200);
   }
 
+  // Fingers are read from the AR session itself: screen touch events do not reliably arrive in AR
   let pinch = 0;
   let dragX = null;
-  const apart = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  ui.addEventListener('touchstart', (e) => {
-    if (e.target.closest('button')) return;
-    pinch = e.touches.length === 2 ? apart(e.touches) : 0;
-    dragX = e.touches.length === 1 ? e.touches[0].clientX : null;
-  });
-  ui.addEventListener('touchmove', (e) => {
+  function gestures() {
+    const fingers = Array.from(session.inputSources)
+      .filter((s) => s.targetRayMode === 'screen' && s.gamepad)
+      .map((s) => [(s.gamepad.axes[0] * window.innerWidth) / 2, (s.gamepad.axes[1] * window.innerHeight) / 2]);
+    if (!placed || fingers.length !== 1) dragX = null;
+    if (!placed || fingers.length !== 2) pinch = 0;
     if (!placed) return;
-    e.preventDefault();
-    if (e.touches.length === 2 && pinch) {
-      const now = apart(e.touches);
-      resize((scale * now) / pinch);
+    if (fingers.length === 2) {
+      const now = Math.hypot(fingers[0][0] - fingers[1][0], fingers[0][1] - fingers[1][1]);
+      if (pinch) resize((scale * now) / pinch);
       pinch = now;
-    } else if (e.touches.length === 1 && dragX !== null) {
-      holder.rotation.y += (e.touches[0].clientX - dragX) * 0.01;
-      dragX = e.touches[0].clientX;
+    } else if (fingers.length === 1) {
+      if (dragX !== null) holder.rotation.y += (fingers[0][0] - dragX) * 0.01;
+      dragX = fingers[0][0];
     }
-  }, { passive: false });
-  ui.addEventListener('touchend', () => {
-    pinch = 0;
-    dragX = null;
-  });
+  }
 
-  let last = 0;
   const viewer = new THREE.Vector3();
   const up = new THREE.Vector3();
   const matrix = new THREE.Matrix4();
 
   function frame(now, xrFrame) {
-    const seconds = last ? Math.min(0.1, (now - last) / 1000) : 0;
-    last = now;
     if (!session || !xrFrame) return;
-    play(seconds);
+    gestures();
     const reference = renderer.xr.getReferenceSpace();
     const eye = xrFrame.getViewerPose(reference);
     if (eye && !placed) {
@@ -300,6 +280,7 @@ function createFloorAR(info) {
         const p = new THREE.Vector3().setFromMatrixPosition(matrix);
         if (viewer.y - p.y < BELOW) return;
         remember(p);
+        dot(p);
         if (RAYS[i][0] === 0 && RAYS[i][1] === 0) at = p;
       });
       if (at) {
@@ -310,13 +291,24 @@ function createFloorAR(info) {
         marker.position.copy(at);
         marker.rotation.y = yaw;
         marker.scale.set(size.x, 1, size.z);
-        fill.material.color.setHex(problem ? RED : GREEN);
-        edge.material.color.setHex(problem ? RED : GREEN);
-        say(problem || 'Good spot. Tap to place', problem ? 'red' : 'green');
+        // White while the floor is still being learnt, green when it fits, red when blocked
+        const blocked = problem.startsWith('Something');
+        const colour = !problem ? GREEN : blocked ? RED : 0xffffff;
+        fill.material.color.setHex(colour);
+        edge.material.color.setHex(colour);
+        show('guide', !!problem);
+        show('square', false);
+        show('phone', !blocked);
+        el('status').textContent = blocked ? '' : 'Keep moving';
+        note(!problem ? 'Tap to place' : blocked ? 'Space blocked' : '', !problem ? 'green' : 'red');
       } else {
         spot = null;
         marker.visible = false;
-        say('No floor found here. Point lower and move slowly', 'red');
+        show('guide', true);
+        show('square', true);
+        show('phone', true);
+        el('status').textContent = 'Move your device to start';
+        note('');
       }
     }
     renderer.render(scene, camera);
@@ -328,7 +320,6 @@ function createFloorAR(info) {
       requiredFeatures: ['hit-test', 'dom-overlay'],
       domOverlay: { root: ui },
     });
-    floor.clear();
     ui.classList.add('on');
     next.addEventListener('end', () => {
       sources = [];
@@ -347,20 +338,15 @@ function createFloorAR(info) {
   }
 
   el('exit').onclick = () => session && session.end();
-  el('move').onclick = scanning;
-  el('assemble').onclick = () => assembling(true);
-  el('done').onclick = () => assembling(false);
-  el('prev').onclick = () => step > 0 && goStep(step - 1);
-  el('next').onclick = () => step < info.steps.length - 1 && goStep(step + 1);
-  el('pause').onclick = () => {
-    if (playing) {
-      playing = false;
-      label('pause', 'Play');
-    } else if (el('pause').getAttribute('aria-label') === 'Replay') goStep(0);
-    else goStep(step, Math.min(time, settled(step)));
-  };
 
-  return { ready: load(), start };
+  const ready = load().then(() => {
+    if (!mixer) return;
+    steps = window.createSteps(pose, (on) => steps.button.classList.toggle('hidden', on || !placed));
+    steps.button.classList.add('hidden');
+    el('bottom').append(steps.box, steps.button);
+  });
+
+  return { ready, start };
 }
 
 window.createFloorAR = createFloorAR; // ar.html is plain old JavaScript, so no import there

@@ -4,29 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>3D and AR view</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;700&display=swap">
 <style>
-html,body{margin:0;height:100%;background:#efeeea;color:#151210;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-h1{position:fixed;top:12px;left:16px;right:16px;margin:0;font-size:19px;z-index:3;pointer-events:none}
-model-viewer{display:block;width:100%;height:100%;--poster-color:transparent;--progress-bar-color:#151210}
-button,a.btn{-webkit-appearance:none;border:0;border-radius:26px;padding:0 20px;min-height:48px;line-height:48px;background:#151210;color:#fff;font:600 16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-decoration:none;display:inline-block;text-align:center}
-a.btn{line-height:48px} /* the font shorthand above resets it */
-a.btn img{position:absolute;opacity:0}
-button.alt{background:#fff;color:#151210;box-shadow:0 1px 6px rgba(0,0,0,.18)}
-button:disabled{opacity:.4}
-button.icon{width:52px;height:52px;padding:0;border-radius:50%;vertical-align:middle}
-button.icon svg{display:block;margin:0 auto;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#panel{position:absolute;left:0;right:0;bottom:24px;bottom:calc(24px + env(safe-area-inset-bottom));text-align:center;padding:0 12px}
-#panel>*{margin:5px}
-#next-ar{position:fixed;left:0;right:0;bottom:90px;z-index:5;text-align:center}
-#next-ar>*{margin:5px}
+html,body{margin:0;height:100%;overflow:hidden;color:#151210;background:#e3e1dd;background:radial-gradient(120% 80% at 50% 35%,#fbfaf8 0,#e3e1dd 100%);font:500 15px Figtree,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+.head{position:fixed;top:14px;top:calc(14px + env(safe-area-inset-top));left:16px;right:16px;z-index:3;text-align:center;pointer-events:none}
+h1{margin:0;font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sub{margin:2px 0 0;font-size:13px;color:#5a544f}
+model-viewer{display:block;width:100%;height:100%;opacity:0;transition:opacity .5s;--poster-color:transparent;--progress-bar-color:transparent}
+model-viewer.ready{opacity:1}
+button,a.btn{-webkit-appearance:none;border:0;box-sizing:border-box;border-radius:16px;min-height:54px;padding:0 20px;background:#151210;color:#fff;font:600 16px Figtree,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:9px;cursor:pointer}
+button.alt{background:#f0eeea;color:#151210}
+button:disabled{opacity:.35}
+button svg,a.btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+a.btn img{position:absolute;width:1px;height:1px;opacity:0}
+#panel{position:absolute;left:12px;right:12px;bottom:16px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;justify-content:center}
+.bar{display:flex;gap:8px;padding:8px;border-radius:24px;background:rgba(255,255,255,.95);box-shadow:0 1px 2px rgba(21,18,16,.06),0 12px 36px rgba(21,18,16,.14);width:100%;max-width:420px;box-sizing:border-box}
+.bar>*{flex:1}
+.steps{width:100%;max-width:420px}
+.card{display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:12px 16px;border-radius:18px;background:rgba(255,255,255,.95);text-align:left;color:#151210}
+.card small{flex:none;font-size:13px;color:#5a544f;font-weight:600}
+.card b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.steps .bar>button{padding:0}
+#loader{position:fixed;left:50%;top:50%;z-index:4;width:220px;margin:-30px 0 0 -110px;text-align:center}
+#loader b{display:block;font-size:30px;font-weight:700;margin-bottom:12px}
+#loader i{display:block;height:6px;border-radius:3px;background:#cfcac2;overflow:hidden}
+#loader u{display:block;height:100%;width:0;background:#151210;transition:width .12s linear}
+#next-ar{position:fixed;left:16px;right:16px;bottom:100px;z-index:5;display:flex;gap:8px;justify-content:center}
 #message{position:fixed;left:16px;right:16px;top:35%;text-align:center;line-height:1.5;z-index:2}
 #message a,#message button{margin:6px}
 .hidden{display:none !important}
 </style>
 </head>
 <body>
-<h1 id="title">3D model</h1>
-<div id="message" role="status">Loading the model…</div>
+<header class="head"><h1 id="title">3D model</h1><p id="sub"></p></header>
+<div id="loader" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><b id="pct">0%</b><i><u id="fill"></u></i></div>
+<div id="message" role="status" class="hidden"></div>
 <noscript><p style="padding:80px 20px">Turn on JavaScript to see this model.</p></noscript>
 
 <!-- Written for old browsers too: no modern JavaScript here -->
@@ -36,7 +48,111 @@ button.icon svg{display:block;margin:0 auto;width:24px;height:24px;fill:none;str
   var message = document.getElementById('message');
   var info, viewer, loaded = false;
 
-  function say(html) { message.innerHTML = html; message.className = html ? '' : 'hidden'; }
+  function say(html) {
+    message.innerHTML = html;
+    message.className = html ? '' : 'hidden';
+    if (html) endLoader();
+  }
+  function el(id) { return document.getElementById(id); }
+
+  // The bar runs from 0 to 100 over at least 2.5 seconds, then the model is shown
+  var LOADING = 2500, began = Date.now(), real = 0.05, percent = 0;
+  var loading = setInterval(function () {
+    var target = Math.floor(Math.min(1, (Date.now() - began) / LOADING, real) * 100);
+    if (target > percent) percent += Math.min(4, target - percent);
+    el('pct').textContent = percent + '%';
+    el('fill').style.width = percent + '%';
+    el('loader').setAttribute('aria-valuenow', percent);
+    if (percent >= 100) setTimeout(reveal, 200), clearInterval(loading);
+  }, 40);
+  function endLoader() {
+    clearInterval(loading);
+    el('loader').className = 'hidden';
+  }
+  function reveal() {
+    endLoader();
+    if (viewer) viewer.className = 'ready';
+  }
+
+  var SVG = {
+    cube: '<path d="M12 3l7 4v10l-7 4-7-4V7zM12 12l7-4M12 12v9M12 12L5 8"/>',
+    ar: '<path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M12 8l4 2.3v4L12 17l-4-2.7v-4z"/>',
+    Back: '<path d="M15 5l-7 7 7 7"/>',
+    Next: '<path d="M9 5l7 7-7 7"/>',
+    Pause: '<path d="M9 6v12M15 6v12"/>',
+    Play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+    Replay: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/>',
+    Close: '<path d="M6 6l12 12M18 6L6 18"/>'
+  };
+  function svg(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + SVG[name] + '</svg>'; }
+  function label(button, name) {
+    button.innerHTML = svg(name);
+    button.setAttribute('aria-label', name);
+  }
+
+  // The Assemble button and its step controls, used both on this page and inside AR.
+  // show(time) puts the model at that moment of its assembly animation
+  function createSteps(show, opened) {
+    var box = document.createElement('div');
+    box.className = 'steps hidden';
+    box.innerHTML = '<div class="card" aria-live="polite"><small></small><b></b></div><div class="bar">' +
+      '<button class="alt"></button><button></button><button class="alt"></button><button class="alt"></button></div>';
+    var button = document.createElement('button');
+    button.className = 'alt assemble';
+    button.innerHTML = svg('cube') + 'Assemble';
+    var buttons = box.getElementsByTagName('button');
+    var prev = buttons[0], pause = buttons[1], next = buttons[2], done = buttons[3];
+    var step = 0, time = 0, timer = null;
+    label(prev, 'Back');
+    label(next, 'Next');
+    label(done, 'Close');
+
+    function settled(n) { return info.intro + (n + 0.85) * info.seconds; }
+    function stop() { clearInterval(timer); timer = null; }
+    function run(n, from) {
+      stop();
+      step = n;
+      var total = info.steps.length, last = Date.now(), rest = 0;
+      box.getElementsByTagName('small')[0].textContent = (n + 1) + '/' + total;
+      box.getElementsByTagName('b')[0].textContent = info.steps[n];
+      prev.disabled = n === 0;
+      next.disabled = n === total - 1;
+      time = from === undefined ? info.intro + n * info.seconds + 0.01 : from;
+      label(pause, 'Pause');
+      show(time);
+      // A plain timer keeps running inside an AR session, where animation frames may not
+      timer = setInterval(function () {
+        var now = Date.now(), passed = (now - last) / 1000;
+        last = now;
+        if (time < settled(n)) {
+          time = Math.min(settled(n), time + passed);
+          show(time);
+        } else if ((rest += passed) > 0.9) {
+          if (n < total - 1) run(n + 1);
+          else { stop(); label(pause, 'Replay'); }
+        }
+      }, 33);
+    }
+    function open(on) {
+      stop();
+      box.className = on ? 'steps' : 'steps hidden';
+      if (opened) opened(on);
+      if (on) run(0);
+      else show(0);
+    }
+    button.onclick = function () { open(true); };
+    done.onclick = function () { open(false); };
+    prev.onclick = function () { if (step > 0) run(step - 1); };
+    next.onclick = function () { if (step < info.steps.length - 1) run(step + 1); };
+    pause.onclick = function () {
+      if (timer) { stop(); label(pause, 'Play'); }
+      else if (pause.getAttribute('aria-label') === 'Replay') run(0);
+      else run(step, time);
+    };
+    return { box: box, button: button, close: function () { if (box.className === 'steps') open(false); } };
+  }
+  window.createSteps = createSteps;
+  window.iconSVG = svg;
 
   // Only files from this site or from Vercel Blob are opened
   function safe(url) {
@@ -70,11 +186,18 @@ button.icon svg{display:block;margin:0 auto;width:24px;height:24px;fill:none;str
     return a;
   }
 
+  function icon(name) {
+    var holder = document.createElement('span');
+    holder.innerHTML = svg(name);
+    return holder.firstChild;
+  }
+
   function appleRoomLink() {
     var assembly = info.usdzSteps && safe(info.usdzSteps);
     var bar = assembly ? '#callToAction=Assemble&checkoutTitle=' + encodeURIComponent(info.name) +
       '&checkoutSubtitle=' + encodeURIComponent('See how it is put together') : '';
-    var link = arLink(full(info.usdz) + bar, 'View in your room');
+    var link = arLink(full(info.usdz) + bar, 'View in AR');
+    link.insertBefore(icon('ar'), link.lastChild);
     link.id = 'apple';
     if (assembly) link.addEventListener('message', function (e) {
       if (e.data === '_apple_ar_quicklook_button_tapped') startAssembly();
@@ -92,7 +215,7 @@ button.icon svg{display:block;margin:0 auto;width:24px;height:24px;fill:none;str
     var go = arLink(full(info.usdzSteps), 'Start assembly');
     var close = document.createElement('button');
     close.className = 'alt';
-    close.appendChild(document.createTextNode('Close'));
+    label(close, 'Close');
     close.onclick = function () { box.parentNode.removeChild(box); };
     box.appendChild(go);
     box.appendChild(close);
@@ -108,7 +231,7 @@ button.icon svg{display:block;margin:0 auto;width:24px;height:24px;fill:none;str
       a.className = 'btn';
       a.href = 'intent://arvr.google.com/scene-viewer/1.0?file=' + encodeURIComponent(full(info.glb)) +
         '&mode=ar_preferred#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;end;';
-      a.appendChild(document.createTextNode('View in your room'));
+      a.appendChild(document.createTextNode('View in AR'));
       into.appendChild(a);
     }
   }
@@ -124,8 +247,6 @@ button.icon svg{display:block;margin:0 auto;width:24px;height:24px;fill:none;str
       return !!(c.getContext('webgl') || c.getContext('experimental-webgl'));
     } catch (e) { return false; }
   }
-
-  function el(id) { return document.getElementById(id); }
 
   // Android Chrome can find the floor from the page: arfloor.js then does the placing
   var floorAR = null;
@@ -158,13 +279,17 @@ button.icon svg{display:block;margin:0 auto;width:24px;height:24px;fill:none;str
     viewer.setAttribute('disable-pan', '');
     viewer.setAttribute('disable-tap', '');
     viewer.setAttribute('ar-modes', 'scene-viewer quick-look');
+    viewer.setAttribute('loading', 'eager');
+    viewer.addEventListener('progress', function (e) { real = Math.max(real, 0.15 + 0.8 * e.detail.totalProgress); });
     viewer.setAttribute('shadow-intensity', '1');
     viewer.setAttribute('touch-action', 'none');
     viewer.setAttribute('interaction-prompt', 'none');
     viewer.setAttribute('alt', info.name);
-    viewer.innerHTML = '<button slot="ar-button" class="hidden" id="arbtn"></button><div id="panel"><button id="room" class="hidden">View in your room</button></div>';
+    viewer.innerHTML = '<button slot="ar-button" class="hidden" id="arbtn"></button><div id="panel"><div class="bar" id="bar">' +
+      '<button id="room" class="hidden">' + svg('ar') + 'View in AR</button></div></div>';
     document.body.appendChild(viewer);
     var panel = el('panel');
+    var bar = el('bar');
     el('room').onclick = function () {
       if (!floorAR) return viewer.activateAR();
       floorAR.start()['catch'](function () { viewer.activateAR(); });
@@ -173,17 +298,24 @@ button.icon svg{display:block;margin:0 auto;width:24px;height:24px;fill:none;str
 
     viewer.addEventListener('load', function () {
       loaded = true;
-      say('');
-      if (viewer.availableAnimations && viewer.availableAnimations.indexOf('assembly') >= 0) {
+      real = 1;
+      if (viewer.availableAnimations && viewer.availableAnimations.indexOf('assembly') >= 0 && info.steps.length > 1) {
         viewer.animationName = 'assembly';
         viewer.pause();
-        viewer.currentTime = 0; // shown put together; assembling happens in AR
+        viewer.currentTime = 0;
+        el('sub').textContent = info.steps.length + ' parts';
+        var steps = createSteps(function (t) { viewer.currentTime = t; }, function (on) {
+          bar.className = on ? 'bar hidden' : 'bar';
+          if (on) viewer.removeAttribute('auto-rotate');
+        });
+        bar.insertBefore(steps.button, bar.firstChild);
+        panel.appendChild(steps.box);
       }
       setTimeout(function () {
         if (el('apple')) return;
-        if (appleAR()) panel.appendChild(appleRoomLink());
+        if (appleAR()) bar.appendChild(appleRoomLink());
         else if (viewer.canActivateAR) el('room').className = '';
-        else nativeLinks(panel);
+        else nativeLinks(bar);
       }, 600);
     });
     viewer.addEventListener('ar-status', function (e) {
@@ -200,6 +332,7 @@ button.icon svg{display:block;margin:0 auto;width:24px;height:24px;fill:none;str
     document.title = info.name + ' in AR';
     if (!safe(info.glb) || (info.usdz && !safe(info.usdz))) return say('This link is not valid.');
     if (!hasWebGL() || !window.customElements) return fallback();
+    real = 0.15;
     var script = document.createElement('script');
     script.type = 'module';
     script.src = SRC;
