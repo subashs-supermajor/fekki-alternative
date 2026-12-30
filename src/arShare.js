@@ -9,8 +9,9 @@ const TYPES = { glb: 'model/gltf-binary', usdz: 'model/vnd.usdz+zip', json: 'app
 /** Returns null when there is no local share server, which is the case on a deployed site. */
 async function overWifi(files, info) {
   const id = newId();
-  const send = async (ext, body) => {
-    const res = await fetch(`/__ar/${id}.${ext}`, { method: 'POST', headers: { 'x-ar': '1' }, body });
+  const playId = newId();
+  const send = async (ext, body, name = id) => {
+    const res = await fetch(`/__ar/${name}.${ext}`, { method: 'POST', headers: { 'x-ar': '1' }, body });
     const answer = await res.json().catch(() => null);
     if (answer?.url) return answer.url;
     if (answer?.error) throw new Error(answer.error);
@@ -18,7 +19,8 @@ async function overWifi(files, info) {
   };
   if (!(await send('glb', files.glb))) return null;
   if (files.usdz) await send('usdz', files.usdz);
-  return send('json', JSON.stringify({ ...info, glb: `/${id}.glb`, usdz: files.usdz ? `/${id}.usdz` : '' }));
+  if (files.usdzSteps) await send('usdz', files.usdzSteps, playId);
+  return send('json', JSON.stringify({ ...info, glb: `/${id}.glb`, usdz: files.usdz ? `/${id}.usdz` : '', usdzSteps: files.usdzSteps ? `/${playId}.usdz` : '' }));
 }
 
 async function overBlob(files, info) {
@@ -37,7 +39,8 @@ async function overBlob(files, info) {
   };
   const glb = await put('glb', files.glb);
   const usdz = files.usdz ? await put('usdz', files.usdz) : '';
-  const json = await put('json', JSON.stringify({ ...info, glb, usdz }));
+  const usdzSteps = files.usdzSteps ? await put('usdz', files.usdzSteps) : '';
+  const json = await put('json', JSON.stringify({ ...info, glb, usdz, usdzSteps }));
   return `${new URL('ar.html', location.origin + location.pathname)}?i=${encodeURIComponent(json)}`;
 }
 

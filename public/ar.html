@@ -9,8 +9,13 @@ html,body{margin:0;height:100%;background:#efeeea;color:#151210;font:16px -apple
 h1{position:fixed;top:12px;left:16px;right:16px;margin:0;font-size:19px;z-index:3;pointer-events:none}
 model-viewer{display:block;width:100%;height:100%;--poster-color:transparent;--progress-bar-color:#151210}
 button,a.btn{-webkit-appearance:none;border:0;border-radius:26px;padding:0 20px;min-height:48px;line-height:48px;background:#151210;color:#fff;font:600 16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-decoration:none;display:inline-block;text-align:center}
+a.btn{line-height:48px} /* the font shorthand above resets it */
+a.btn img{position:absolute;opacity:0}
 button.alt{background:#fff;color:#151210;box-shadow:0 1px 6px rgba(0,0,0,.18)}
 button:disabled{opacity:.4}
+button.icon{width:52px;height:52px;padding:0;border-radius:50%;vertical-align:middle}
+button.icon svg{display:block;margin:0 auto;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#size{display:inline-block;background:rgba(21,21,16,.82);color:#fff;border-radius:18px;padding:7px 16px;font-weight:600}
 #panel{position:absolute;left:0;right:0;bottom:24px;bottom:calc(24px + env(safe-area-inset-bottom));text-align:center;padding:0 12px}
 #panel>*{margin:5px}
 #step{background:rgba(255,255,255,.94);border-radius:16px;padding:10px 14px;margin:0 auto 6px;max-width:420px;font-size:15px}
@@ -32,6 +37,21 @@ button:disabled{opacity:.4}
   var message = document.getElementById('message');
   var info, viewer, step = -1, timer = null, loaded = false;
 
+  var ICONS = {
+    Back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    Next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+    Pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>',
+    Play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+    Replay: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/></svg>',
+    Close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+  };
+  // Buttons show an icon only; the name is still there for screen readers
+  function label(button, name) {
+    button.innerHTML = ICONS[name];
+    button.setAttribute('aria-label', name);
+    button.setAttribute('title', name);
+  }
+
   function say(html) { message.innerHTML = html; message.className = html ? '' : 'hidden'; }
 
   // Only files from this site or from Vercel Blob are opened
@@ -45,6 +65,13 @@ button:disabled{opacity:.4}
   function param(name) {
     var match = new RegExp('[?&]' + name + '=([^&#]*)').exec(location.search);
     return match ? decodeURIComponent(match[1]) : '';
+  }
+
+  // Apple's AR viewer cannot show our buttons, so iPhones also get a file that plays the assembly
+  function playLink() {
+    var a = document.createElement('a');
+    if (!info.usdzSteps || !safe(info.usdzSteps) || !(a.relList && a.relList.supports && a.relList.supports('ar'))) return '';
+    return '<a class="btn" id="play" rel="ar" href="' + full(info.usdzSteps) + '"><img alt="" width="1" height="1" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">Assemble in your room</a>';
   }
 
   // The phone's own AR viewer, for browsers that cannot draw 3D inside the page
@@ -61,7 +88,7 @@ button:disabled{opacity:.4}
   }
 
   function fallback() {
-    say('<p>This browser can\'t show the 3D view. Open this link in the latest Safari (iPhone) or Chrome (Android).</p>' + nativeLinks());
+    say('<p>This browser can\'t show the 3D view. Open this link in the latest Safari (iPhone) or Chrome (Android).</p>' + nativeLinks() + playLink());
   }
 
   function hasWebGL() {
@@ -88,13 +115,13 @@ button:disabled{opacity:.4}
     var t = from === undefined ? startOf(n) + 0.01 : from;
     var last = Date.now();
     var pauseUntil = 0;
-    el('pause').textContent = 'Pause';
+    label(el('pause'), 'Pause');
     // A plain timer keeps running inside an AR session, where animation frames may not
     timer = setInterval(function () {
       var now = Date.now();
       if (pauseUntil) {
         if (now >= pauseUntil) {
-          if (step < total - 1) show(step + 1); else { stop(); el('pause').textContent = 'Replay'; }
+          if (step < total - 1) show(step + 1); else { stop(); label(el('pause'), 'Replay'); }
         }
         return;
       }
@@ -110,7 +137,8 @@ button:disabled{opacity:.4}
   function assembling(on) {
     stop();
     el('steps').className = on ? '' : 'hidden';
-    el('assemble').className = on ? 'hidden' : '';
+    if (el('play')) el('play').className = on ? 'btn hidden' : 'btn';
+    el('assemble').className = on ? 'alt hidden' : 'alt';
     if (on) {
       viewer.removeAttribute('auto-rotate');
       show(0);
@@ -126,19 +154,50 @@ button:disabled{opacity:.4}
     var box = document.createElement('div');
     box.innerHTML =
       '<div id="steps" class="hidden"><div id="step" aria-live="polite"></div>' +
-      '<button class="alt" id="prev">Back</button> <button class="alt" id="pause">Pause</button> ' +
-      '<button class="alt" id="next">Next</button> <button class="alt" id="done">Close</button></div>' +
+      '<button class="alt icon" id="prev"></button> <button class="alt icon" id="pause"></button> ' +
+      '<button class="alt icon" id="next"></button> <button class="alt icon" id="done"></button></div>' +
       '<button class="alt" id="assemble">Assemble</button>';
-    panel.insertBefore(box, panel.firstChild);
+    panel.insertBefore(box, el('room'));
+    label(el('prev'), 'Back');
+    label(el('pause'), 'Pause');
+    label(el('next'), 'Next');
+    label(el('done'), 'Close');
     el('assemble').onclick = function () { assembling(true); };
     el('done').onclick = function () { assembling(false); };
     el('prev').onclick = function () { if (step > 0) show(step - 1); };
     el('next').onclick = function () { if (step < info.steps.length - 1) show(step + 1); };
     el('pause').onclick = function () {
-      if (timer) { stop(); el('pause').textContent = 'Play'; }
-      else if (el('pause').textContent === 'Replay') show(0);
+      if (timer) { stop(); label(el('pause'), 'Play'); }
+      else if (el('pause').getAttribute('aria-label') === 'Replay') show(0);
       else show(step, Math.min(viewer.currentTime, settled(step)));
     };
+  }
+
+  // The size in percent, shown only while the model in the room is being made bigger or smaller.
+  // Android's in-page AR only: the iPhone and Google viewers show their own
+  var sizeTimer = null, sizeHide = null;
+  function watchSize(on) {
+    clearInterval(sizeTimer);
+    clearTimeout(sizeHide);
+    el('size').className = 'hidden';
+    if (!on) return;
+    // model-viewer has no public way to read this, so its scene is looked up (version 4.0.0)
+    var keys = Object.getOwnPropertySymbols(viewer), scene = null;
+    for (var i = 0; i < keys.length; i++) {
+      var found = viewer[keys[i]];
+      if (found && found.pivot && found.pivot.scale) scene = found;
+    }
+    if (!scene) return;
+    var shown = 100;
+    sizeTimer = setInterval(function () {
+      var size = Math.round(scene.pivot.scale.x * 100);
+      if (size === shown) return;
+      shown = size;
+      el('size').textContent = size + '%';
+      el('size').className = '';
+      clearTimeout(sizeHide);
+      sizeHide = setTimeout(function () { el('size').className = 'hidden'; }, 1200);
+    }, 80);
   }
 
   function build() {
@@ -153,7 +212,7 @@ button:disabled{opacity:.4}
     viewer.setAttribute('interaction-prompt', 'none');
     viewer.setAttribute('alt', info.name);
     // Everything inside the viewer stays on screen during AR in the browser
-    viewer.innerHTML = '<button slot="ar-button" class="hidden" id="arbtn"></button><div id="panel"><button id="room" class="hidden">View in your room</button></div>';
+    viewer.innerHTML = '<button slot="ar-button" class="hidden" id="arbtn"></button><div id="panel"><div><div id="size" class="hidden" role="status"></div></div><button id="room" class="hidden">View in your room</button></div>';
     document.body.appendChild(viewer);
     var panel = el('panel');
     // A tap on the buttons must not also move the model placed in the room
@@ -170,6 +229,13 @@ button:disabled{opacity:.4}
         controls();
       }
       setTimeout(function () {
+        var play = playLink();
+        if (play && !el('play')) {
+          var holder = document.createElement('span');
+          holder.innerHTML = ' ' + play;
+          panel.appendChild(holder);
+          if (step >= 0) el('play').className = 'btn hidden';
+        }
         if (viewer.canActivateAR) el('room').className = '';
         else {
           var links = nativeLinks();
@@ -183,6 +249,7 @@ button:disabled{opacity:.4}
     });
     viewer.addEventListener('ar-status', function (e) {
       var inAR = e.detail.status === 'session-started';
+      watchSize(inAR);
       if (el('room')) el('room').style.display = inAR ? 'none' : '';
       if (e.detail.status === 'failed') say('AR could not start on this phone. You can still turn the model here.');
     });

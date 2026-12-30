@@ -39,11 +39,11 @@ export default function App() {
 
   useEffect(() => {
     if (arProduct) document.title = `${arProduct.name} in AR`;
-    else if (page === 'login') document.title = 'Log in · 3D product demos';
     else if (page === 'signup') document.title = 'Create account · 3D product demos';
+    else if (page === 'login' || !user) document.title = 'Log in · 3D product demos';
     else if (page === 'import') document.title = 'Import 3D model · 3D product demos';
     else document.title = product ? `${product.name} in 3D` : '3D product demos';
-  }, [page, product]);
+  }, [page, product, user]);
 
   const handleLogout = () => {
     logoutUser();
@@ -63,18 +63,21 @@ export default function App() {
     return <ArView product={arProduct} />;
   }
 
+  // The app is for logged-in users. A phone that scanned a QR code needs no account
+  if (!user) {
+    return page === 'signup' ? <CreateAccount onSuccess={setUser} /> : <Login onSuccess={setUser} />;
+  }
+
   return (
     <>
       <Viewer product={product} partId={partId} moved={moved} onMoved={() => setMoved(true)} />
       <Home
-        hidden={page !== 'home'}
+        hidden={page !== 'home' && page !== 'login' && page !== 'signup'}
         products={allProducts}
         user={user}
         onLogout={handleLogout}
         onDeleteImported={handleDeleteImported}
       />
-      {page === 'login' && <Login onSuccess={setUser} />}
-      {page === 'signup' && <CreateAccount onSuccess={setUser} />}
       {page === 'import' && (
         <ImportModel existingIds={allProducts.map((p) => p.id)} onSaved={handleSaved} />
       )}

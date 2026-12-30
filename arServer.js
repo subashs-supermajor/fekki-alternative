@@ -11,7 +11,7 @@ import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 
 const PORT = 5180;
-const KEEP = 12; // models held in memory
+const KEEP = 24; // models held in memory
 const LIMIT = 250 * 1024 * 1024;
 const TYPES = { glb: 'model/gltf-binary', usdz: 'model/vnd.usdz+zip', json: 'application/json' };
 const PAGE = new URL('./public/ar.html', import.meta.url); // the same phone page as on the deployed site

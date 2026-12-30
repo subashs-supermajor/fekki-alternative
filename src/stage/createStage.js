@@ -4,6 +4,7 @@ import { bake, colourZones, offerColours, wear } from './colourZones.js';
 import * as T from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { USDZExporter } from 'three/examples/jsm/exporters/USDZExporter.js';
+import{animateUsdz}from'./animateUsdz';
 
 export function createStage(el){
 const V=(x,y,z)=>new T.Vector3(x,y,z),ENV=1;
@@ -178,7 +179,9 @@ async function exportModel(p){const m=make(p),L=Object.values(m.map),out=new T.G
  const{clip,steps}=assemblyClip(L,held,p.scale||1);root.add(inner);root.scale.setScalar(k);const scene=new T.Scene;scene.add(root);scene.updateMatrixWorld(true);
  const glb=await new Promise((ok,no)=>new GLTFExporter().parse(scene,ok,no,{binary:true,maxTextureSize:2048,animations:clip?[clip]:[]}));
  let usdz=null;try{usdz=await new USDZExporter().parse(scene)}catch(e){console.warn('No iPhone file:',e)}
- return{glb,usdz,steps,intro:INTRO,seconds:STEP}}
+ // A second iPhone file that plays the assembly, since Apple's AR viewer has no room for buttons
+ let usdzSteps=null;if(usdz&&clip)try{usdzSteps=animateUsdz(usdz,scene,clip)}catch(e){console.warn('No iPhone assembly:',e)}
+ return{glb,usdz,usdzSteps,steps,intro:INTRO,seconds:STEP}}
 // One animation that builds the product part by part. It starts and ends put together
 const INTRO=.5,STEP=1.6;
 function assemblyClip(list,held,scale){const used=list.filter(q=>held.has(q)),steps=used.map(q=>q.def?.t||q.id);
