@@ -155,6 +155,7 @@ let rulerMid=null;
 // The product as plain files for a phone: at rest, put together, solid, standing on the floor in metres
 async function exportModel(p){const m=make(p),L=Object.values(m.map),out=new T.Group;
  for(const q of L){q.root.g.visible=true;q.root.g.position.set(0,0,0)}
+ const held=new Map(); // part -> its own group, so that the assembly can move it
  p.work?.(0,0,(id,n)=>{let o=m.map[id].root;for(const x of(n||'').split('.').filter(Boolean))o=o.kids[x];return o},()=>{});
  m.g.updateMatrixWorld(true);
  m.g.traverseVisible(o=>{if(!o.isMesh)return;const src=Array.isArray(o.material)?o.material[0]:o.material,mat=src.clone(),u=src.userData;mat.userData={};
@@ -166,16 +167,28 @@ async function exportModel(p){const m=make(p),L=Object.values(m.map),out=new T.G
   if(o.isSkinnedMesh){o.skeleton.update();geo=geo.clone();const a=geo.attributes.position,v=new T.Vector3,pos=new Float32Array(a.count*3);for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i);o.boneTransform(i,v);v.toArray(pos,i*3)}geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');geo.computeVertexNormals()}
   else if(Object.keys(geo.morphAttributes).length){geo=geo.clone();geo.morphAttributes={}}
   if(!geo.attributes.normal){geo=geo.clone();geo.computeVertexNormals()}
-  const copy=new T.Mesh(geo,mat);o.matrixWorld.decompose(copy.position,copy.quaternion,copy.scale);out.add(copy)});
+  const copy=new T.Mesh(geo,mat);o.matrixWorld.decompose(copy.position,copy.quaternion,copy.scale);
+  const part=o.userData.part;let group=held.get(part);if(!group){group=new T.Group;held.set(part,group);out.add(group)}group.add(copy)});
  posed='';dirty=true;
- if(!out.children.length)throw new Error('There is nothing to show for this product.');
+ if(!held.size)throw new Error('There is nothing to show for this product.');
  // Real size where the file gives a believable one, otherwise the size it has in the studio
  const box=new T.Box3().setFromObject(out),size=box.getSize(V()),longest=Math.max(size.x,size.y,size.z);
  let k=1/(p.scale||1);if(p.imported&&p.normScale){const real=longest/p.normScale;k=real>.15&&real<8?1/p.normScale:1}
- const c=box.getCenter(V()),root=new T.Group,inner=new T.Group;inner.position.set(-c.x,-box.min.y,-c.z);while(out.children.length)inner.add(out.children[0]);root.add(inner);root.scale.setScalar(k);const scene=new T.Scene;scene.add(root);scene.updateMatrixWorld(true);
- const glb=await new Promise((ok,no)=>new GLTFExporter().parse(scene,ok,no,{binary:true,maxTextureSize:2048}));
+ const c=box.getCenter(V()),root=new T.Group,inner=new T.Group;inner.position.set(-c.x,-box.min.y,-c.z);while(out.children.length)inner.add(out.children[0]);
+ const{clip,steps}=assemblyClip(L,held,p.scale||1);root.add(inner);root.scale.setScalar(k);const scene=new T.Scene;scene.add(root);scene.updateMatrixWorld(true);
+ const glb=await new Promise((ok,no)=>new GLTFExporter().parse(scene,ok,no,{binary:true,maxTextureSize:2048,animations:clip?[clip]:[]}));
  let usdz=null;try{usdz=await new USDZExporter().parse(scene)}catch(e){console.warn('No iPhone file:',e)}
- return{glb,usdz}}
+ return{glb,usdz,steps,intro:INTRO,seconds:STEP}}
+// One animation that builds the product part by part. It starts and ends put together
+const INTRO=.5,STEP=1.6;
+function assemblyClip(list,held,scale){const used=list.filter(q=>held.has(q)),steps=used.map(q=>q.def?.t||q.id);
+ if(used.length<2)return{clip:null,steps:[]};
+ const end=INTRO+used.length*STEP,tracks=[];
+ used.forEach((q,i)=>{const g=held.get(q),from=(q.e.lengthSq()>.0001?q.e:V(0,.35,0)).clone().multiplyScalar(scale),at=INTRO+i*STEP,
+  times=[0,.2,.201,at,at+.001,at+STEP*.8,end],moved=[0,0,1,1,1,0,0],size=[1,1,0,0,1,1,1];
+  tracks.push(new T.VectorKeyframeTrack(g.uuid+'.position',times,moved.flatMap(m=>[from.x*m,from.y*m,from.z*m])),
+   new T.VectorKeyframeTrack(g.uuid+'.scale',times,size.flatMap(s=>[s,s,s])))});
+ return{clip:new T.AnimationClip('assembly',end,tracks),steps}}
 function setRuler(on){ruler.clear();rulerMid=null;if(!on||!now){dirty=true;return}const m=measure();if(!m)return;const{min,max}=m.box,pad=.1,gxMax=Math.max(1.28,max.x+pad),gxMin=Math.min(-1.28,min.x-pad),gzMax=Math.max(1.28,max.z+pad),y0=.005,tk=.03,mat=new T.LineBasicMaterial({color:0x151210,transparent:true,opacity:.8});
  const addLine=(a,b)=>ruler.add(new T.Line(new T.BufferGeometry().setFromPoints([V(...a),V(...b)]),mat));
  // X width line (front edge outside grid) + end ticks

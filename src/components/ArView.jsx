@@ -21,8 +21,8 @@ function loadModelViewer() {
   });
 }
 
-/** Full-screen mobile AR view rendered when a phone scans the Vercel QR code (?ar=<id> or ?arUrl=<url>). */
-export default function ArView({ product, arUrl, arName }) {
+/** Full-screen mobile AR view rendered when a phone scans the Vercel QR code (?ar=<id>), used for built-in products when no file store is connected. */
+export default function ArView({ product }) {
   const hiddenStage = useRef(null);
   const viewerRef = useRef(null);
   const [status, setStatus] = useState({ step: 'busy' });
@@ -32,17 +32,10 @@ export default function ArView({ product, arUrl, arName }) {
     let gone = false;
     let glbUrl = '';
     let usdzUrl = '';
-    const stage = product ? createStage(hiddenStage.current) : null;
+    const stage = createStage(hiddenStage.current);
 
     const run = async () => {
       await loadModelViewer();
-      if (arUrl) {
-        if (gone) return;
-        const proxied = `/api/ar?url=${encodeURIComponent(arUrl)}`;
-        setStatus({ step: 'ready', glbUrl: proxied, usdzUrl: '', name: arName || '3D Model' });
-        return;
-      }
-
       const params = new URLSearchParams(location.search);
       const colour = params.get('colour');
       const frame = params.get('frame');
@@ -66,11 +59,11 @@ export default function ArView({ product, arUrl, arName }) {
 
     return () => {
       gone = true;
-      stage?.dispose();
+      stage.dispose();
       if (glbUrl) URL.revokeObjectURL(glbUrl);
       if (usdzUrl) URL.revokeObjectURL(usdzUrl);
     };
-  }, [product, arUrl, arName]);
+  }, [product]);
 
   useEffect(() => {
     const el = viewerRef.current;
@@ -84,12 +77,12 @@ export default function ArView({ product, arUrl, arName }) {
     <div style={{ position: 'fixed', inset: 0, background: '#efeeea', zIndex: 10 }}>
       <div ref={hiddenStage} style={{ position: 'fixed', width: 200, height: 200, opacity: 0, pointerEvents: 'none' }} />
       <h1 style={{ position: 'fixed', top: 14, left: 16, margin: 0, fontSize: 20, zIndex: 2 }}>
-        {arName || product?.name || '3D Model'}
+        {product?.name || '3D Model'}
       </h1>
 
       {status.step === 'busy' && (
         <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: '#5a544f' }}>
-          Preparing {arName || product?.name || 'model'} for AR…
+          Preparing {product?.name || 'model'} for AR…
         </div>
       )}
 

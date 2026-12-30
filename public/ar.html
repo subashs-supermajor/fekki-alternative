@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D and AR view</title>
+<style>
+html,body{margin:0;height:100%;background:#efeeea;color:#151210;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+h1{position:fixed;top:12px;left:16px;right:16px;margin:0;font-size:19px;z-index:3;pointer-events:none}
+model-viewer{display:block;width:100%;height:100%;--poster-color:transparent;--progress-bar-color:#151210}
+button,a.btn{-webkit-appearance:none;border:0;border-radius:26px;padding:0 20px;min-height:48px;line-height:48px;background:#151210;color:#fff;font:600 16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-decoration:none;display:inline-block;text-align:center}
+button.alt{background:#fff;color:#151210;box-shadow:0 1px 6px rgba(0,0,0,.18)}
+button:disabled{opacity:.4}
+#panel{position:absolute;left:0;right:0;bottom:24px;bottom:calc(24px + env(safe-area-inset-bottom));text-align:center;padding:0 12px}
+#panel>*{margin:5px}
+#step{background:rgba(255,255,255,.94);border-radius:16px;padding:10px 14px;margin:0 auto 6px;max-width:420px;font-size:15px}
+#step small{display:block;color:#6b6560;font-size:12px}
+#message{position:fixed;left:16px;right:16px;top:35%;text-align:center;line-height:1.5;z-index:2}
+#message a,#message button{margin:6px}
+.hidden{display:none !important}
+</style>
+</head>
+<body>
+<h1 id="title">3D model</h1>
+<div id="message" role="status">Loading the model…</div>
+<noscript><p style="padding:80px 20px">Turn on JavaScript to see this model.</p></noscript>
+
+<!-- Written for old browsers too: no modern JavaScript here -->
+<script>
+(function () {
+  var SRC = 'https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js';
+  var message = document.getElementById('message');
+  var info, viewer, step = -1, timer = null, loaded = false;
+
+  function say(html) { message.innerHTML = html; message.className = html ? '' : 'hidden'; }
+
+  // Only files from this site or from Vercel Blob are opened
+  function safe(url) {
+    return typeof url === 'string' &&
+      (/^\/[a-f0-9]{16}\.(json|glb|usdz)$/.test(url) ||
+        /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//i.test(url));
+  }
+  function full(url) { return url.charAt(0) === '/' ? location.protocol + '//' + location.host + url : url; }
+
+  function param(name) {
+    var match = new RegExp('[?&]' + name + '=([^&#]*)').exec(location.search);
+    return match ? decodeURIComponent(match[1]) : '';
+  }
+
+  // The phone's own AR viewer, for browsers that cannot draw 3D inside the page
+  function nativeLinks() {
+    var html = '';
+    var a = document.createElement('a');
+    if (info.usdz && a.relList && a.relList.supports && a.relList.supports('ar')) {
+      html += '<a class="btn" rel="ar" href="' + full(info.usdz) + '"><img alt="" width="1" height="1" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">View in your room</a>';
+    } else if (/android/i.test(navigator.userAgent)) {
+      html += '<a class="btn" href="intent://arvr.google.com/scene-viewer/1.0?file=' + encodeURIComponent(full(info.glb)) +
+        '&mode=ar_preferred#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;end;">View in your room</a>';
+    }
+    return html;
+  }
+
+  function fallback() {
+    say('<p>This browser can\'t show the 3D view. Open this link in the latest Safari (iPhone) or Chrome (Android).</p>' + nativeLinks());
+  }
+
+  function hasWebGL() {
+    try {
+      var c = document.createElement('canvas');
+      return !!(c.getContext('webgl') || c.getContext('experimental-webgl'));
+    } catch (e) { return false; }
+  }
+
+  /* Assembly: the model file holds one animation, and each step is a slice of it */
+  function startOf(n) { return info.intro + n * info.seconds; }
+  function settled(n) { return startOf(n) + info.seconds * 0.85; }
+  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+
+  function show(n, from) {
+    stop();
+    step = n;
+    var total = info.steps.length;
+    el('step').innerHTML = '<small></small><b></b>';
+    el('step').firstChild.textContent = 'Step ' + (n + 1) + ' of ' + total;
+    el('step').lastChild.textContent = info.steps[n];
+    el('prev').disabled = n === 0;
+    el('next').disabled = n === total - 1;
+    var t = from === undefined ? startOf(n) + 0.01 : from;
+    var last = Date.now();
+    var pauseUntil = 0;
+    el('pause').textContent = 'Pause';
+    // A plain timer keeps running inside an AR session, where animation frames may not
+    timer = setInterval(function () {
+      var now = Date.now();
+      if (pauseUntil) {
+        if (now >= pauseUntil) {
+          if (step < total - 1) show(step + 1); else { stop(); el('pause').textContent = 'Replay'; }
+        }
+        return;
+      }
+      t += (now - last) / 1000;
+      last = now;
+      if (t >= settled(n)) { t = settled(n); pauseUntil = now + 900; }
+      viewer.currentTime = t;
+    }, 33);
+  }
+
+  function el(id) { return document.getElementById(id); }
+
+  function assembling(on) {
+    stop();
+    el('steps').className = on ? '' : 'hidden';
+    el('assemble').className = on ? 'hidden' : '';
+    if (on) {
+      viewer.removeAttribute('auto-rotate');
+      show(0);
+    } else {
+      step = -1;
+      viewer.currentTime = 0;
+    }
+  }
+
+  function controls() {
+    var panel = el('panel');
+    if (!info.steps || info.steps.length < 2 || el('assemble')) return;
+    var box = document.createElement('div');
+    box.innerHTML =
+      '<div id="steps" class="hidden"><div id="step" aria-live="polite"></div>' +
+      '<button class="alt" id="prev">Back</button> <button class="alt" id="pause">Pause</button> ' +
+      '<button class="alt" id="next">Next</button> <button class="alt" id="done">Close</button></div>' +
+      '<button class="alt" id="assemble">Assemble</button>';
+    panel.insertBefore(box, panel.firstChild);
+    el('assemble').onclick = function () { assembling(true); };
+    el('done').onclick = function () { assembling(false); };
+    el('prev').onclick = function () { if (step > 0) show(step - 1); };
+    el('next').onclick = function () { if (step < info.steps.length - 1) show(step + 1); };
+    el('pause').onclick = function () {
+      if (timer) { stop(); el('pause').textContent = 'Play'; }
+      else if (el('pause').textContent === 'Replay') show(0);
+      else show(step, Math.min(viewer.currentTime, settled(step)));
+    };
+  }
+
+  function build() {
+    viewer = document.createElement('model-viewer');
+    viewer.setAttribute('src', info.glb);
+    if (info.usdz) viewer.setAttribute('ios-src', info.usdz);
+    var flags = ['ar', 'camera-controls', 'auto-rotate', 'playsinline'];
+    for (var i = 0; i < flags.length; i++) viewer.setAttribute(flags[i], '');
+    viewer.setAttribute('ar-modes', 'webxr scene-viewer quick-look');
+    viewer.setAttribute('shadow-intensity', '1');
+    viewer.setAttribute('touch-action', 'none');
+    viewer.setAttribute('interaction-prompt', 'none');
+    viewer.setAttribute('alt', info.name);
+    // Everything inside the viewer stays on screen during AR in the browser
+    viewer.innerHTML = '<button slot="ar-button" class="hidden" id="arbtn"></button><div id="panel"><button id="room" class="hidden">View in your room</button></div>';
+    document.body.appendChild(viewer);
+    var panel = el('panel');
+    // A tap on the buttons must not also move the model placed in the room
+    panel.addEventListener('beforexrselect', function (e) { e.preventDefault(); });
+    el('room').onclick = function () { viewer.activateAR(); };
+
+    viewer.addEventListener('load', function () {
+      loaded = true;
+      say('');
+      if (viewer.availableAnimations && viewer.availableAnimations.indexOf('assembly') >= 0) {
+        viewer.animationName = 'assembly';
+        viewer.pause();
+        viewer.currentTime = 0;
+        controls();
+      }
+      setTimeout(function () {
+        if (viewer.canActivateAR) el('room').className = '';
+        else {
+          var links = nativeLinks();
+          if (links) {
+            var span = document.createElement('div');
+            span.innerHTML = links;
+            panel.appendChild(span);
+          }
+        }
+      }, 600);
+    });
+    viewer.addEventListener('ar-status', function (e) {
+      var inAR = e.detail.status === 'session-started';
+      if (el('room')) el('room').style.display = inAR ? 'none' : '';
+      if (e.detail.status === 'failed') say('AR could not start on this phone. You can still turn the model here.');
+    });
+    viewer.addEventListener('error', function (e) {
+      if (loaded) return;
+      say('<p>The model could not be loaded. Show the QR code again on the computer and re-scan.</p>');
+    });
+  }
+
+  function start() {
+    document.getElementById('title').textContent = info.name;
+    document.title = info.name + ' in AR';
+    if (!safe(info.glb) || (info.usdz && !safe(info.usdz))) return say('This link is not valid.');
+    if (!hasWebGL() || !window.customElements) return fallback();
+    var script = document.createElement('script');
+    script.type = 'module';
+    script.src = SRC;
+    script.onerror = fallback;
+    document.head.appendChild(script);
+    var waited = 0;
+    var wait = setInterval(function () {
+      if (window.customElements.get('model-viewer')) { clearInterval(wait); build(); }
+      else if (++waited > 100) { clearInterval(wait); fallback(); }
+    }, 150);
+  }
+
+  var url = param('i');
+  if (!safe(url)) return say('This link is not valid. Scan the QR code on the computer again.');
+  var request = new XMLHttpRequest();
+  request.open('GET', url);
+  request.onload = function () {
+    try {
+      if (request.status !== 200) throw new Error();
+      info = JSON.parse(request.responseText);
+    } catch (e) {
+      return say('This model is no longer shared. Show the QR code again on the computer and re-scan.');
+    }
+    start();
+  };
+  request.onerror = function () { say('Could not reach the server. Check your internet connection and reload.'); };
+  request.send();
+})();
+</script>
+</body>
+</html>

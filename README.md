@@ -11,9 +11,15 @@ Needs Node 18 or newer.
     npm run preview   # check the build
 
 ## AR on a phone
-The **AR** tab shows a QR code. The phone must be on the same Wi-Fi as the computer, and the app must run with
-`npm run dev` or `npm run preview` (`arServer.js` shares the exported model on port 5180; allow Node through
-the firewall if asked). iPhone and iPad open it in AR. Android shows it in 3D and needs https for AR.
+The **AR** tab shows a QR code that opens `public/ar.html` on the phone: 3D view, **Assemble**, and AR.
+
+- **Deployed on Vercel:** connect a public **Blob** store to the project (it adds `BLOB_STORE_ID` and `BLOB_WEBHOOK_PUBLIC_KEY`) and
+  redeploy. `api/ar.js` then lets the computer upload the model; uploads are deleted after 30 days.
+  Anyone with a link can open that model, and until real logins exist the upload is not tied to a user.
+- **On your own computer:** `npm run dev` shares the model over Wi-Fi (`arServer.js`, port 5180). Over plain
+  http, Android shows AR through Google's viewer, without the Assemble buttons.
+
+Assemble works inside AR only where the browser supports WebXR (Android with Google AR services, over https).
 
 ## Layout
     src/App.jsx                  home screen + viewer

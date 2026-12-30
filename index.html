@@ -8,6 +8,17 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Plain old JavaScript: it has to run in browsers too old for the app -->
+    <script>
+      (function () {
+        var canvas = document.createElement('canvas');
+        var graphics = !!window.WebGLRenderingContext && (canvas.getContext('webgl') || canvas.getContext('experimental-webgl'));
+        if (graphics && 'noModule' in document.createElement('script') && window.ResizeObserver) return;
+        document.getElementById('root').innerHTML =
+          '<p style="margin:80px 24px;font:17px/1.5 sans-serif;text-align:center">This browser is too old to show 3D products. ' +
+          'Please update it, or open this page in a recent Chrome, Safari, Edge or Firefox.</p>';
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
