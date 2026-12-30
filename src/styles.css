@@ -219,3 +219,39 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:16px;padding:8
 .rename{flex:none;width:44px;padding:0;display:grid;place-items:center;border-radius:14px;background:var(--soft)}.rename svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #card h1{font-size:22px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dim-units{top:20px;bottom:auto}
+
+/* The person's details, over the home page */
+.home-badge{display:inline-block;max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-shade{position:fixed;inset:0;z-index:8;display:grid;place-items:center;padding:16px;background:#15121073;overflow:auto;max-width:none}
+.profile{width:100%;max-width:420px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:hidden;border-radius:24px;padding:22px 20px;display:flex;flex-direction:column;gap:14px}
+.profile-head{display:flex;align-items:center;gap:12px}.profile-head h2{flex:1;min-width:0;overflow-wrap:anywhere}
+.profile-face{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff;font-weight:700;font-size:20px}
+.profile dl div{flex-wrap:wrap}.profile dd{margin:0;overflow-wrap:anywhere;text-align:right;margin-left:auto}
+
+/* ---------- Small screens ---------- */
+#grip{min-height:32px}
+@media(max-width:899px){#foot{gap:6px}#foot .go{min-width:0;padding:0 10px}}
+@media(max-width:430px){#foot .icon-btn[aria-label]:not(.go){flex:none;width:42px;min-width:0;padding:0}#card h1{font-size:19px}}
+@media(max-width:360px){#bar button{font-size:11px;padding:0}}
+@media(orientation:landscape) and (max-height:500px) and (min-width:560px){
+ #bar button{font-size:11px;padding:0 2px}
+ #foot{gap:5px}#foot .go{min-width:0;padding:0 6px}#foot .icon-btn[aria-label]:not(.go){flex:none;width:36px;min-width:0;padding:0}}
+@media(orientation:landscape) and (max-height:500px) and (min-width:560px) and (max-width:720px){
+ #body{padding-inline:10px}#foot{padding-inline:10px}
+ .chips[aria-label=Show]{gap:4px}.chips[aria-label=Show] button{font-size:12px;padding:0}}
+/* Previous and Next part share the row, and their words may take two lines */
+@media(max-width:899px),(max-height:500px){#foot .icon-btn:not([aria-label]){min-width:0;padding:0 8px;line-height:1.2;font-size:14px!important;white-space:normal}}
+#home>.profile-shade{max-width:none;margin:0}
+.profile-pw{display:flex;align-items:center;gap:8px;min-width:0}.profile-pw span{min-width:0;overflow-wrap:anywhere}.profile-pw .nav-btn{flex:none}
+.profile form{display:grid;gap:10px}.profile-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
+/* Two tabs: the account, and the imported models as pictures. Only the part under the tabs scrolls */
+.profile.wide{max-width:640px;height:640px}
+.profile>*{flex:none}.profile>.profile-body{flex:1 1 auto;min-height:0;overflow:auto;display:grid;gap:14px;align-content:start}
+.profile-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--soft)}
+.profile-tabs button{min-height:40px;border-radius:11px;font-weight:600;font-size:14px}.profile-tabs [aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #0001}
+.profile-search{width:100%;min-height:46px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:#fff;color:var(--ink);font:16px/1.3 Figtree,system-ui,sans-serif}
+.profile ul{margin:0;padding:2px;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.profile li a{display:grid;grid-template-rows:auto 1fr;height:100%;border-radius:14px;overflow:hidden;background:var(--soft);color:var(--ink);text-decoration:none}
+.profile li img,.profile li i{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#e3e1dd}
+.profile li span{padding:8px 10px;font-size:13px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+@media(max-height:500px){.profile{overflow:auto}.profile.wide{height:auto}.profile>.profile-body{flex:none;overflow:visible}}

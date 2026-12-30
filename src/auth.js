@@ -18,6 +18,19 @@ export function logoutUser() {
   localStorage.removeItem(SESSION_KEY);
 }
 
+/** The signed-in account's password, for its own profile page. */
+export function getPassword(id) {
+  return readJson(USERS_KEY, []).find((u) => u.id === id)?.password || '';
+}
+
+export function changePassword(id, password) {
+  if (password.length < 6) return { ok: false, error: 'Password must be at least 6 characters.' };
+  const users = readJson(USERS_KEY, []);
+  if (!users.some((u) => u.id === id)) return { ok: false, error: 'This account was not found. Log in again.' };
+  localStorage.setItem(USERS_KEY, JSON.stringify(users.map((u) => (u.id === id ? { ...u, password } : u))));
+  return { ok: true };
+}
+
 export function registerUser({ name, email, password }) {
   const cleanName = name.trim();
   const cleanEmail = email.trim().toLowerCase();
