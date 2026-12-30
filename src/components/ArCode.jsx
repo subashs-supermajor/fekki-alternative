@@ -47,20 +47,32 @@ export default function ArCode({ product, onExport }) {
       let url = '';
       let iphone = false;
 
+      let files = null;
       try {
-        const files = await onExport(product);
+        files = await onExport(product);
         if (gone) return;
         iphone = !!files.usdz;
         const id = newId();
         url = await send(id, 'glb', files.glb, product.name);
         if (files.usdz) url = await send(id, 'usdz', files.usdz, product.name);
       } catch (err) {
-        // When deployed on static hosting (e.g. Vercel), /__ar/ middleware is not present.
-        // Fall back to a direct HTTPS ?ar=<id> URL so mobile devices open ArView directly.
+        // When deployed on Vercel, /__ar/ middleware is not present.
         if (!product.imported) {
           const qs = new URLSearchParams({ ar: product.id });
           if (product.colour) qs.set('colour', product.colour);
           if (product.frame) qs.set('frame', product.frame);
+          url = `${location.origin}${location.pathname}?${qs.toString()}`;
+        } else if (files?.glb) {
+          const up = await fetch(`/api/ar?name=${encodeURIComponent(product.name)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'model/gltf-binary' },
+            body: files.glb,
+          });
+          const data = await up.json().catch(() => null);
+          if (!up.ok || !data?.glbUrl) {
+            throw new Error(data?.error || 'Could not upload this model for mobile AR.');
+          }
+          const qs = new URLSearchParams({ arUrl: data.glbUrl, name: product.name });
           url = `${location.origin}${location.pathname}?${qs.toString()}`;
         } else {
           throw err;
