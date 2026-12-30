@@ -44,13 +44,32 @@ export default function ArCode({ product, onExport }) {
     const make = async () => {
       // Let the message appear before the export holds up the page
       await new Promise((done) => setTimeout(done, 80));
-      const files = await onExport(product);
+      let url = '';
+      let iphone = false;
+
+      try {
+        const files = await onExport(product);
+        if (gone) return;
+        iphone = !!files.usdz;
+        const id = newId();
+        url = await send(id, 'glb', files.glb, product.name);
+        if (files.usdz) url = await send(id, 'usdz', files.usdz, product.name);
+      } catch (err) {
+        // When deployed on static hosting (e.g. Vercel), /__ar/ middleware is not present.
+        // Fall back to a direct HTTPS ?ar=<id> URL so mobile devices open ArView directly.
+        if (!product.imported) {
+          const qs = new URLSearchParams({ ar: product.id });
+          if (product.colour) qs.set('colour', product.colour);
+          if (product.frame) qs.set('frame', product.frame);
+          url = `${location.origin}${location.pathname}?${qs.toString()}`;
+        } else {
+          throw err;
+        }
+      }
+
       if (gone) return;
-      const id = newId();
-      let url = await send(id, 'glb', files.glb, product.name);
-      if (files.usdz) url = await send(id, 'usdz', files.usdz, product.name);
       const image = await QRCode.toDataURL(url, { width: 440, margin: 1 });
-      if (!gone) setState({ step: 'ready', url, image, iphone: !!files.usdz });
+      if (!gone) setState({ step: 'ready', url, image, iphone });
     };
     make().catch((err) => {
       console.warn('AR export failed:', err);

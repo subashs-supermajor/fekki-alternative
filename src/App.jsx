@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getSession, logoutUser } from './auth.js';
+import ArView from './components/ArView.jsx';
 import CreateAccount from './components/CreateAccount.jsx';
 import Home from './components/Home.jsx';
 import ImportModel from './components/ImportModel.jsx';
@@ -12,9 +13,11 @@ import { useHashRoute } from './useHashRoute.js';
 
 export default function App() {
   const { page, productId, partId } = useHashRoute();
+  const arId = useMemo(() => new URLSearchParams(location.search).get('ar') || '', []);
   const [imported, setImported] = useState([]);
   const allProducts = useMemo(() => [...PRODUCTS, ...imported], [imported]);
-  const product = allProducts.find((p) => p.id === productId) || null;
+  const arProduct = allProducts.find((p) => p.id === arId) || null;
+  const product = arProduct ? null : allProducts.find((p) => p.id === productId) || null;
   // "See it work", "Take apart" and dragging all hide the hint for the rest of the visit
   const [moved, setMoved] = useState(false);
   const [user, setUser] = useState(() => getSession());
@@ -34,7 +37,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (page === 'login') document.title = 'Log in · 3D product demos';
+    if (arProduct) document.title = `${arProduct.name} in AR`;
+    else if (page === 'login') document.title = 'Log in · 3D product demos';
     else if (page === 'signup') document.title = 'Create account · 3D product demos';
     else if (page === 'import') document.title = 'Import 3D model · 3D product demos';
     else document.title = product ? `${product.name} in 3D` : '3D product demos';
@@ -53,6 +57,10 @@ export default function App() {
     await deleteImportedProduct(id);
     setImported((prev) => prev.filter((p) => p.id !== id));
   };
+
+  if (arProduct) {
+    return <ArView product={arProduct} />;
+  }
 
   return (
     <>
