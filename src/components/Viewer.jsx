@@ -368,6 +368,7 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
     }
     let raf = 0;
     const syncCoords = () => {
+      // The same object until the view moves, so React redraws nothing while it is still
       setDimCoords(stage.rulerScreen());
       raf = requestAnimationFrame(syncCoords);
     };

@@ -218,3 +218,4 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:16px;padding:8
 .title input{flex:1;min-width:0;min-height:44px;padding:0 12px;border-radius:14px;border:1px solid var(--line);background:#fff;color:var(--ink);font:700 20px/1.2 Figtree,system-ui,sans-serif}
 .rename{flex:none;width:44px;padding:0;display:grid;place-items:center;border-radius:14px;background:var(--soft)}.rename svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #card h1{font-size:22px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dim-units{top:20px;bottom:auto}
