@@ -5,6 +5,7 @@ import * as T from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { USDZExporter } from 'three/examples/jsm/exporters/USDZExporter.js';
 import{animateUsdz}from'./animateUsdz';
+import{slimUsdz}from'./slimUsdz';
 
 export function createStage(el){
 const V=(x,y,z)=>new T.Vector3(x,y,z),ENV=1;
@@ -181,6 +182,7 @@ async function exportModel(p){const m=make(p),L=Object.values(m.map),out=new T.G
  const{clip,steps}=assemblyClip(L,held,p.scale||1);root.add(inner);root.scale.setScalar(k);const scene=new T.Scene;scene.add(root);scene.updateMatrixWorld(true);
  const glb=await new Promise((ok,no)=>new GLTFExporter().parse(scene,ok,no,{binary:true,maxTextureSize:2048,animations:clip?[clip]:[]}));
  let usdz=null;try{usdz=await new USDZExporter().parse(scene)}catch(e){console.warn('No iPhone file:',e)}
+ if(usdz)try{usdz=await slimUsdz(usdz)}catch(e){console.warn('iPhone file left full size:',e)}
  // A second iPhone file that plays the assembly, since Apple's AR viewer has no room for buttons
  let usdzSteps=null;if(usdz&&clip)try{usdzSteps=animateUsdz(usdz,scene,clip)}catch(e){console.warn('No iPhone assembly:',e)}
  return{glb,usdz,usdzSteps,steps,intro:INTRO,seconds:STEP}}

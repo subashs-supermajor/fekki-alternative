@@ -6,8 +6,9 @@ import Home from './components/Home.jsx';
 import ImportModel from './components/ImportModel.jsx';
 import Login from './components/Login.jsx';
 import Viewer from './components/Viewer.jsx';
-import { deleteImportedProduct, loadImportedProducts } from './importedProducts.js';
+import { deleteImportedProduct, loadImportedProducts, renameImportedProduct } from './importedProducts.js';
 import { refreshHomePictures } from './homePictures.js';
+import { addressName, freeName, isTaken } from './names.js';
 import { PRODUCTS } from './products/index.js';
 import { useHashRoute } from './useHashRoute.js';
 
@@ -18,24 +19,45 @@ export default function App() {
   const [imported, setImported] = useState([]);
   const allProducts = useMemo(() => [...PRODUCTS, ...imported], [imported]);
   const arProduct = allProducts.find((p) => p.id === arId) || null;
-  const product = arProduct ? null : allProducts.find((p) => p.id === productId) || null;
+  const product = arProduct
+    ? null
+    : allProducts.find((p) => p.id === productId) || allProducts.find((p) => addressName(p, allProducts) === productId) || null;
   // "See it work", "Take apart" and dragging all hide the hint for the rest of the visit
   const [moved, setMoved] = useState(false);
   const [user, setUser] = useState(() => getSession());
+  const [fresh, setFresh] = useState(''); // the model just imported, which opens on its QR code
 
   useEffect(() => {
     const load = async () => {
-      setImported(await loadImportedProducts());
-      const fresh = await refreshHomePictures();
-      if (!Object.keys(fresh).length) return;
+      const loaded = await loadImportedProducts();
+      // Models saved before names had to differ get a number
+      const taken = PRODUCTS.map((p) => p.name);
+      for (const p of loaded) {
+        const name = freeName(p.name, taken);
+        if (name !== p.name) {
+          await renameImportedProduct(p.id, name);
+          p.name = name;
+        }
+        taken.push(name);
+      }
+      setImported(loaded);
+      const pictures = await refreshHomePictures();
+      if (!Object.keys(pictures).length) return;
       // The same product objects are kept, so an open 3D view is not restarted
       setImported((prev) => {
-        for (const p of prev) if (fresh[p.id]) p.photo = fresh[p.id];
+        for (const p of prev) if (pictures[p.id]) p.photo = pictures[p.id];
         return [...prev];
       });
     };
     load().catch((err) => console.warn('Could not load imported models:', err));
   }, []);
+
+  // The 3D page's address shows the model's name. Replacing it adds no step to the Back button
+  useEffect(() => {
+    if (page !== 'viewer' || !product || !user) return;
+    const address = `#${addressName(product, allProducts)}${partId ? `/${partId}` : ''}`;
+    if (location.hash !== address) history.replaceState(history.state, '', address);
+  });
 
   useEffect(() => {
     if (arProduct) document.title = `${arProduct.name} in AR`;
@@ -43,7 +65,7 @@ export default function App() {
     else if (page === 'login' || !user) document.title = 'Log in · 3D product demos';
     else if (page === 'import') document.title = 'Import 3D model · 3D product demos';
     else document.title = product ? `${product.name} in 3D` : '3D product demos';
-  }, [page, product, user]);
+  }, [page, product, product?.name, user]);
 
   const handleLogout = () => {
     logoutUser();
@@ -52,6 +74,21 @@ export default function App() {
 
   const handleSaved = (newProduct) => {
     setImported((prev) => [...prev.filter((p) => p.id !== newProduct.id), newProduct]);
+    setFresh(newProduct.id);
+  };
+
+  const handleRename = async (id, name) => {
+    if (isTaken(name, allProducts.filter((p) => p.id !== id).map((p) => p.name))) {
+      return 'Another model already has this name.';
+    }
+    await renameImportedProduct(id, name);
+    // The address still shows the old name: point it at the ID until the new one is in place
+    if (product?.id === id) history.replaceState(history.state, '', `#${id}${partId ? `/${partId}` : ''}`);
+    // The same product object is kept, so the open 3D view is not restarted
+    setImported((prev) => {
+      for (const p of prev) if (p.id === id) p.name = name;
+      return [...prev];
+    });
   };
 
   const handleDeleteImported = async (id) => {
@@ -70,7 +107,7 @@ export default function App() {
 
   return (
     <>
-      <Viewer product={product} partId={partId} moved={moved} onMoved={() => setMoved(true)} />
+      <Viewer product={product} partId={partId} moved={moved} onMoved={() => setMoved(true)} onRename={handleRename} fresh={fresh} onFreshShown={() => setFresh('')} />
       <Home
         hidden={page !== 'home' && page !== 'login' && page !== 'signup'}
         products={allProducts}
@@ -79,7 +116,11 @@ export default function App() {
         onDeleteImported={handleDeleteImported}
       />
       {page === 'import' && (
-        <ImportModel existingIds={allProducts.map((p) => p.id)} onSaved={handleSaved} />
+        <ImportModel
+          existingIds={allProducts.map((p) => p.id)}
+          existingNames={allProducts.map((p) => p.name)}
+          onSaved={handleSaved}
+        />
       )}
     </>
   );

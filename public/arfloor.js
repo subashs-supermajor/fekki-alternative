@@ -1,6 +1,6 @@
 /**
  * AR placement for phones whose browser can find the floor itself (WebXR: Android Chrome).
- * Scan the floor, tap to place at real size, pinch to zoom, drag to turn, Assemble.
+ * Scan the floor, tap to place at real size, drag to move, pinch to zoom, twist to turn, Assemble.
  * iPhone browsers have no WebXR, so ar.html opens Apple's own AR viewer there instead.
  */
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.149.0/+esm';
@@ -104,9 +104,6 @@ function createFloorAR(info) {
   let scene;
   let camera;
   let holder; // placed model
-  let marker; // the footprint drawn on the floor
-  let fill;
-  let edge;
   let mixer;
   let action;
   let steps = null;
@@ -115,7 +112,7 @@ function createFloorAR(info) {
   let size;
   let session = null;
   let sources = [];
-  let spot = null; // where the marker is, and whether the model fits there
+  let spot = null; // the floor in front, and whether the model fits there
   let placed = false;
   let scale = 1;
 
@@ -147,23 +144,11 @@ function createFloorAR(info) {
     holder = new THREE.Group();
     holder.add(model);
     holder.visible = false;
-    const shade = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.22, depthWrite: false }));
-    shade.rotation.x = -Math.PI / 2;
-    shade.position.y = 0.002;
-    shade.scale.set(size.x, size.z, 1);
-    holder.add(shade);
-
-    marker = new THREE.Group();
-    const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    fill = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.38, depthWrite: false }));
-    edge = new THREE.LineSegments(new THREE.EdgesGeometry(plane), new THREE.LineBasicMaterial());
-    marker.add(fill, edge);
-    marker.visible = false;
     dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.011, 10).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }), DOTS);
+      new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.9, depthWrite: false }), DOTS);
     dots.count = 0;
     dots.frustumCulled = false;
-    scene.add(dots, holder, marker);
+    scene.add(dots, holder);
 
     const clip = gltf.animations.find((a) => a.name === 'assembly');
     if (clip && info.steps && info.steps.length > 1) {
@@ -220,11 +205,10 @@ function createFloorAR(info) {
     holder.position.copy(spot.at);
     holder.rotation.y = spot.yaw;
     holder.visible = true;
-    marker.visible = false;
     dots.visible = false;
     show('guide', false);
     if (steps) steps.button.classList.remove('hidden');
-    note('Pinch to zoom', '', 2500);
+    note('Drag to move', '', 2500);
   }
 
   let sizeTimer = 0;
@@ -238,23 +222,43 @@ function createFloorAR(info) {
     sizeTimer = setTimeout(() => show('size', false), 1200);
   }
 
-  // Fingers are read from the AR session itself: screen touch events do not reliably arrive in AR
+  // Fingers are read from the AR session itself: screen touch events do not reliably arrive in AR.
+  // One finger slides the model over the floor; two fingers zoom it and, twisted, turn it
   let pinch = 0;
-  let dragX = null;
-  function gestures() {
-    const fingers = Array.from(session.inputSources)
-      .filter((s) => s.targetRayMode === 'screen' && s.gamepad)
-      .map((s) => [(s.gamepad.axes[0] * window.innerWidth) / 2, (s.gamepad.axes[1] * window.innerHeight) / 2]);
-    if (!placed || fingers.length !== 1) dragX = null;
-    if (!placed || fingers.length !== 2) pinch = 0;
-    if (!placed) return;
-    if (fingers.length === 2) {
-      const now = Math.hypot(fingers[0][0] - fingers[1][0], fingers[0][1] - fingers[1][1]);
-      if (pinch) resize((scale * now) / pinch);
-      pinch = now;
-    } else if (fingers.length === 1) {
-      if (dragX !== null) holder.rotation.y += (fingers[0][0] - dragX) * 0.01;
-      dragX = fingers[0][0];
+  let twist = null;
+  let grab = null;
+
+  /** The point of the floor under a finger. */
+  function under(finger, xrFrame, reference) {
+    const pose = xrFrame.getPose(finger.targetRaySpace, reference);
+    if (!pose) return null;
+    const m = pose.transform.matrix;
+    if (m[9] < 0.05) return null; // the finger is above the horizon
+    const far = (holder.position.y - m[13]) / -m[9];
+    if (far < 0 || far > 8) return null;
+    return new THREE.Vector3(m[12] - m[8] * far, holder.position.y, m[14] - m[10] * far);
+  }
+
+  function gestures(xrFrame, reference) {
+    const fingers = placed ? Array.from(session.inputSources).filter((s) => s.targetRayMode === 'screen' && s.gamepad) : [];
+    if (fingers.length !== 1) grab = null;
+    if (fingers.length !== 2) {
+      pinch = 0;
+      twist = null;
+    }
+    if (fingers.length === 1) {
+      const at = under(fingers[0], xrFrame, reference);
+      if (!at) return;
+      if (grab) holder.position.copy(at).add(grab);
+      else grab = holder.position.clone().sub(at);
+    } else if (fingers.length === 2) {
+      const [a, b] = fingers.map((s) => [(s.gamepad.axes[0] * window.innerWidth) / 2, (s.gamepad.axes[1] * window.innerHeight) / 2]);
+      const apart = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      if (pinch) resize((scale * apart) / pinch);
+      if (twist !== null) holder.rotation.y -= Math.atan2(Math.sin(angle - twist), Math.cos(angle - twist));
+      pinch = apart;
+      twist = angle;
     }
   }
 
@@ -264,8 +268,8 @@ function createFloorAR(info) {
 
   function frame(now, xrFrame) {
     if (!session || !xrFrame) return;
-    gestures();
     const reference = renderer.xr.getReferenceSpace();
+    gestures(xrFrame, reference);
     const eye = xrFrame.getViewerPose(reference);
     if (eye && !placed) {
       viewer.copy(eye.transform.position);
@@ -287,23 +291,16 @@ function createFloorAR(info) {
         const yaw = Math.atan2(viewer.x - at.x, viewer.z - at.z); // faces the person
         const problem = fits(at, size.x, size.z, yaw);
         spot = { at, yaw, ok: !problem };
-        marker.visible = true;
-        marker.position.copy(at);
-        marker.rotation.y = yaw;
-        marker.scale.set(size.x, 1, size.z);
-        // White while the floor is still being learnt, green when it fits, red when blocked
+        // The dots say it all: green where the model fits, red where it does not
         const blocked = problem.startsWith('Something');
-        const colour = !problem ? GREEN : blocked ? RED : 0xffffff;
-        fill.material.color.setHex(colour);
-        edge.material.color.setHex(colour);
+        dots.material.color.setHex(problem ? RED : GREEN);
         show('guide', !!problem);
         show('square', false);
         show('phone', !blocked);
         el('status').textContent = blocked ? '' : 'Keep moving';
-        note(!problem ? 'Tap to place' : blocked ? 'Space blocked' : '', !problem ? 'green' : 'red');
+        note(blocked ? 'Space blocked' : '', 'red');
       } else {
         spot = null;
-        marker.visible = false;
         show('guide', true);
         show('square', true);
         show('phone', true);
@@ -326,7 +323,6 @@ function createFloorAR(info) {
       session = null;
       ui.classList.remove('on');
       scanning();
-      marker.visible = false;
     });
     next.addEventListener('select', place);
     await renderer.xr.setSession(next);

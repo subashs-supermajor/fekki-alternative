@@ -15,3 +15,5 @@ export const Next = () => <Icon><path d="M9 5l7 7-7 7" /></Icon>;
 export const Pause = () => <Icon><path d="M9 6v12M15 6v12" /></Icon>;
 export const Skip = () => <Icon><path d="M6 6l8 6-8 6zM17 6v12" /></Icon>;
 export const Ruler = () => <Icon><path d="M3 15l12-12 6 6-12 12zM8 10l2 2M11 7l2 2M14 4l2 2" /></Icon>;
+export const Pencil = () => <Icon><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></Icon>;
+export const Check = () => <Icon><path d="M5 12.5l4.5 4.5L19 7.5" /></Icon>;

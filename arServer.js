@@ -21,6 +21,7 @@ const PAGES = {
 };
 
 const models = new Map(); // id -> { glb, usdz, json }
+const names = new Map(); // "model-name|colour" -> id, for links like /model-name
 let sharing = null;
 
 /** This computer's address on the local network, skipping virtual adapters. */
@@ -36,12 +37,20 @@ function share() {
   sharing ||= new Promise((resolve, reject) => {
     const server = createServer(async (req, res) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
-      const path = req.url.split('?')[0];
+      const [path, query] = req.url.split('?');
+      // The same lookup as api/ar.js on Vercel
+      if (path === '/api/ar') {
+        const asked = new URLSearchParams(query);
+        const found = names.get(`${asked.get('find')}|${asked.get('v') || ''}`);
+        res.writeHead(models.has(found) ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify(models.has(found) ? { url: `/${found}.json` } : { error: 'Not shared.' }));
+      }
+      const page = /^\/[\w-]+$/.test(path) ? '/ar.html' : path;
       const [, id, ext] = /^\/([a-f0-9]{16})\.(glb|usdz|json)$/.exec(path) || [];
-      const body = PAGES[path] ? await readFile(PAGES[path][0]) : models.get(id)?.[ext];
+      const body = PAGES[page] ? await readFile(PAGES[page][0]) : models.get(id)?.[ext];
       if (!body) return res.writeHead(404).end('Not found. Show the QR code again on the computer.');
       res.writeHead(200, {
-        'Content-Type': ext ? TYPES[ext] : PAGES[path][1],
+        'Content-Type': ext ? TYPES[ext] : PAGES[page][1],
         'Content-Length': Buffer.byteLength(body),
         'Access-Control-Allow-Origin': '*',
       });
@@ -90,7 +99,11 @@ async function receive(req, res, next) {
     for (const old of [...models.keys()].slice(0, -KEEP)) models.delete(old);
     const port = await share();
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ url: `http://${host}:${port}/ar.html?i=/${id}.json` }));
+    const name = /^[\w-]+$/.exec(req.headers['x-name'] || '')?.[0];
+    const variant = /^[\w-]*$/.exec(req.headers['x-variant'] || '')?.[0] || '';
+    if (name && ext === 'json') names.set(`${name}|${variant}`, id);
+    const link = name ? `${name}${variant ? `?v=${variant}` : ''}` : `ar.html?i=/${id}.json`;
+    res.end(JSON.stringify({ url: `http://${host}:${port}/${link}` }));
   } catch (err) {
     res.writeHead(500, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: err.message }));

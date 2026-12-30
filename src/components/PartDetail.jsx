@@ -20,7 +20,7 @@ export function PartDetail({ product, part, step, onBack }) {
 export function PartNav({ product, part }) {
   const i = product.parts.indexOf(part);
   const n = product.parts.length;
-  const open = (step) => go(`${product.id}-${product.parts[(i + step + n) % n].id}`);
+  const open = (step) => go(`${product.id}/${product.parts[(i + step + n) % n].id}`);
   return (
     <>
       <button className="alt icon-btn" style={{ flex: 1 }} onClick={() => open(-1)}><Back /><span>Previous part</span></button>

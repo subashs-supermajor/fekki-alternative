@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { analyzeGltfScene, hydrateProduct, parseGltfBuffer, saveImportedProduct } from '../importedProducts.js';
 import { createStage } from '../stage/createStage.js';
 import { studioPicture } from '../homePictures.js';
+import { freeName, isTaken } from '../names.js';
 import { go } from '../useHashRoute.js';
 import { Apart, Back } from './Icons.jsx';
 
@@ -11,7 +12,7 @@ const slugify = (text) =>
     .replace(/[^a-z0-9]+/g, '')
     .slice(0, 24) || `model${Date.now().toString(36)}`;
 
-export default function ImportModel({ existingIds, onSaved }) {
+export default function ImportModel({ existingIds, existingNames, onSaved }) {
   const previewEl = useRef(null);
   const stageRef = useRef(null);
   const fileRef = useRef(null);
@@ -100,8 +101,9 @@ export default function ImportModel({ existingIds, onSaved }) {
       setFileInfo({ name: file.name, size: file.size, buffer, gltf });
       setAnalysis(info);
       setParts(info.parts);
-      setName(baseName || 'Custom Model');
-      setId(slugify(baseName));
+      const freshName = freeName(baseName || 'Custom Model', existingNames);
+      setName(freshName);
+      setId(slugify(freshName));
       setIdTouched(false);
       setLine(`3D model with ${info.parts.length} interactive ${info.parts.length === 1 ? 'part' : 'parts'}.`);
       setExplodePreview(false);
@@ -161,6 +163,10 @@ export default function ImportModel({ existingIds, onSaved }) {
     const cleanId = slugify(id || name);
     if (!name.trim()) {
       setError('Please enter a product name.');
+      return;
+    }
+    if (isTaken(name, existingNames)) {
+      setError(`Another model is already called "${name.trim()}". Choose a different name.`);
       return;
     }
     if (existingIds.includes(cleanId)) {

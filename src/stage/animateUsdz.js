@@ -14,7 +14,7 @@ const matrix = (m) => {
 };
 
 /** USDZ is a zip in which the contents of every file start on a multiple of 64 bytes. */
-function pack(files) {
+export function pack(files) {
   let offset = 0;
   const aligned = {};
   for (const [name, data] of Object.entries(files)) {

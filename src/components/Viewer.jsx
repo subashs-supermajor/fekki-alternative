@@ -8,14 +8,14 @@ import Swatches from './Swatches.jsx';
 import Overview from './Overview.jsx';
 import { PartDetail, PartNav } from './PartDetail.jsx';
 import Toolbar from './Toolbar.jsx';
-import { Back, Close, Next, Pause, Play } from './Icons.jsx';
+import { Back, Close, Mute, Next, Pause, Play, Voice } from './Icons.jsx';
 
 // The card sits at the side on wide screens and on a phone held sideways (the same test as styles.css)
 const SIDE = '(min-width:900px),(orientation:landscape) and (max-height:500px) and (min-width:560px)';
 const isWide = () => matchMedia(SIDE).matches;
 
 /** Everything shown while a product is open: the 3D view, controls and the card. */
-export default function Viewer({ product, partId, moved, onMoved }) {
+export default function Viewer({ product, partId, moved, onMoved, onRename, fresh, onFreshShown }) {
   const stageEl = useRef(null);
   const tagEl = useRef(null);
   const cardEl = useRef(null);
@@ -36,7 +36,12 @@ export default function Viewer({ product, partId, moved, onMoved }) {
   const [dimCoords, setDimCoords] = useState(null);
   const [unit, setUnit] = useState('cm');
   const [mini, setMini] = useState(false);
-  const [assembly, setAssembly] = useState({ active: false, step: 0, paused: false, voice: true });
+  const [assembly, setAssembly] = useState(() => ({
+    active: false,
+    step: 0,
+    paused: false,
+    voice: localStorage.getItem('assembly_muted') !== '1', // remembered for the next visit
+  }));
   const [, repaint] = useState(0);
 
   const ready = !!product && view.product === product;
@@ -60,6 +65,11 @@ export default function Viewer({ product, partId, moved, onMoved }) {
   };
   const togglePauseAssembly = () => {
     setAssembly((a) => ({ ...a, paused: !a.paused }));
+  };
+  const toggleVoice = () => {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    localStorage.setItem('assembly_muted', assembly.voice ? '1' : '0');
+    setAssembly((a) => ({ ...a, voice: !a.voice }));
   };
   const skipAssemblyStep = () => {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -91,7 +101,11 @@ export default function Viewer({ product, partId, moved, onMoved }) {
         stage.work = 0;
         stage.open(product, true);
         opened.current = { stage, id: product.id };
-        setTab('parts');
+        setTab(product.id === fresh ? 'ar' : 'parts');
+        if (product.id === fresh) {
+          setMini(false);
+          onFreshShown();
+        }
       }
       const direction = next ? 1 : previous.current.part ? -1 : 0;
       previous.current.part = next;
@@ -196,7 +210,7 @@ export default function Viewer({ product, partId, moved, onMoved }) {
       const id = stage.pick(...e.detail);
       onMoved();
       setTag(null);
-      if (id) go(`${product.id}-${id}`);
+      if (id) go(`${product.id}/${id}`);
       else if (part) go(product.id);
     };
     const events = { turned, pointermove: pointerMove, pointerleave: leave, tap };
@@ -327,7 +341,7 @@ export default function Viewer({ product, partId, moved, onMoved }) {
         playWorkSound(sound);
       } else if (product.workMode === 'vehicle' || product.id === 'ebike') {
         // A KTM Duke has one cylinder, so it starts and idles differently from a V-twin
-        playEngineStart(/ktm|duke/i.test(product.name) ? 'single' : 'twin');
+        playEngineStart(/ktm|duke/i.test(product.kind || product.name) ? 'single' : 'twin');
       } else {
         playWorkVoice(product.works || `Demonstrating ${product.name}.`);
       }
@@ -451,6 +465,15 @@ export default function Viewer({ product, partId, moved, onMoved }) {
               >
                 <Next />
               </button>
+              <button
+                type="button"
+                className="alt icon-btn"
+                aria-label={assembly.voice ? 'Mute voice' : 'Turn voice on'}
+                title={assembly.voice ? 'Mute voice' : 'Turn voice on'}
+                onClick={toggleVoice}
+              >
+                {assembly.voice ? <Voice /> : <Mute />}
+              </button>
               <button type="button" className="go" style={{ flex: 1 }} onClick={stopAssembly}>
                 Skip
               </button>
@@ -475,6 +498,7 @@ export default function Viewer({ product, partId, moved, onMoved }) {
         ) : (
           <Overview
             product={product}
+            onRename={onRename}
             thumbs={view.thumbs}
             working={controls.working}
             tab={tab}

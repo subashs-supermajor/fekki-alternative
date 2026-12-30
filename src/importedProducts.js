@@ -255,7 +255,10 @@ export function hydrateProduct(record, gltf) {
 
   const product = {
     id: record.id,
-    name: record.name,
+    name: record.title || record.name,
+    // The name it was imported under: the movement, sound and added parts are chosen from it
+    kind: record.name,
+    shares: record.shares || {},
     line: record.line,
     make: record.make || 'Imported',
     workMode,
@@ -705,6 +708,36 @@ export async function updateImportedPhoto(id, photo, photoLook) {
     const req = store.get(id);
     req.onsuccess = () => {
       if (req.result) store.put({ ...req.result, photo, photoLook });
+    };
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Keeps the phone links of an uploaded model, so that it is not uploaded every time. */
+export async function saveShare(id, key, url) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const req = store.get(id);
+    req.onsuccess = () => {
+      if (req.result) store.put({ ...req.result, shares: { ...req.result.shares, [key]: url } });
+    };
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Gives a model a new name to show. The imported name stays, so it keeps working the same way. */
+export async function renameImportedProduct(id, title) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const req = store.get(id);
+    req.onsuccess = () => {
+      if (req.result) store.put({ ...req.result, title });
     };
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);

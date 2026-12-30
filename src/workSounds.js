@@ -338,7 +338,7 @@ const BY_NAME = [
 
 /** The loops for a product, or null when it has no sound of its own (bikes use the engine start). */
 export function soundFor(product) {
-  const name = `${product.name || ''}`.toLowerCase();
+  const name = `${product.kind || product.name || ''}`.toLowerCase();
   if (product.id === 'ebike' || /e-?bike|bicycle|\bcycle/.test(name)) return SOUNDS.cycle();
   if (/bike|ktm|moto|scooter/.test(name)) return null;
   const length = product._rig?.length;
