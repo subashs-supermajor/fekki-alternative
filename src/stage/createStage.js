@@ -161,12 +161,18 @@ function thumbs(p){const m=make(p),out={},s=new T.Scene;s.environment=scene.envi
 function dispose(){stageRO.disconnect();canvas.remove();ghost.remove();ren.dispose();ren.forceContextLoss()}
 function assemble(step){if(!now)return;if(step<0||step>=order.length){asmStep=-1;asmT=0;sel=new Set;goal.gh=0;frameUp(true);dirty=true;return}asmStep=step;asmT=0;goal.ex=0;goal.wk=0;goal.gh=0;sel=new Set([...order[step].parts,...order[step].move||[]]);frameUp(false);followAside(step);sel=new Set();dirty=true}
 let sized=null;
-function measure(){if(!now)return null;const key=[now.p.id,cur.ex.toFixed(2),cur.wk>0,asmStep].join();if(sized?.key===key)return sized.value;
+function measure(){if(!now)return null;const key=[now.p.id,cur.wk>0].join();if(sized?.key===key)return sized.value;
+ // The size is that of the whole product, whatever is hidden or apart on screen just now
+ const shown=parts.map(q=>({g:q.root.g,on:q.root.g.visible,at:q.root.g.position.clone()}));for(const{g}of shown){g.visible=true;g.position.set(0,0,0)}
  now.g.updateMatrixWorld(true);const b=new T.Box3,one=new T.Box3;
  // Hidden pieces, and ones collapsed to a point, would push the lines away from the model
  now.g.traverseVisible(o=>{if(!o.isMesh||(o.material.userData?.o??1)<.02)return;one.setFromObject(o,true);if(!o.isSkinnedMesh&&one.getSize(V()).length()<.003)return;b.union(one)});
- const s=b.getSize(V()),value={x:Number(s.x.toFixed(2)),y:Number(s.y.toFixed(2)),z:Number(s.z.toFixed(2)),box:b};sized={key,value};return value}
+ for(const{g,on,at}of shown){g.visible=on;g.position.copy(at)}now.g.updateMatrixWorld(true);
+ const s=b.getSize(V()),f=sizeFactor(now.p,Math.max(s.x,s.y,s.z)),value={x:Number((s.x*f).toFixed(2)),y:Number((s.y*f).toFixed(2)),z:Number((s.z*f).toFixed(2)),box:b};sized={key,value};return value}
 let rulerMid=null,rulerPx=null,rulerBox=null,rulerSides='';
+// The studio shows an imported model enlarged or shrunk to fit. This gives back the file's own size, when that
+// is a believable one, so that Size and AR agree
+function sizeFactor(p,longest){if(!p.imported||!p.normScale)return 1;const real=longest/p.normScale;return real>.15&&real<8?1/p.normScale:1}
 // The product as plain files for a phone: at rest, put together, solid, standing on the floor in metres
 async function exportModel(p){const m=make(p),L=Object.values(m.map),out=new T.Group;
  for(const q of L){q.root.g.visible=true;q.root.g.position.set(0,0,0)}
@@ -190,7 +196,7 @@ async function exportModel(p){const m=make(p),L=Object.values(m.map),out=new T.G
  if(!held.size)throw new Error('There is nothing to show for this product.');
  // Real size where the file gives a believable one, otherwise the size it has in the studio
  const box=new T.Box3().setFromObject(out),size=box.getSize(V()),longest=Math.max(size.x,size.y,size.z);
- let k=1/(p.scale||1);if(p.imported&&p.normScale){const real=longest/p.normScale;k=real>.15&&real<8?1/p.normScale:1}
+ const k=p.imported&&p.normScale?sizeFactor(p,longest):1/(p.scale||1)
  const c=box.getCenter(V()),root=new T.Group,inner=new T.Group;inner.position.set(-c.x,-box.min.y,-c.z);while(out.children.length)inner.add(out.children[0]);
  const{clip,steps}=assemblyClip(p,m.map,held);root.add(inner);root.scale.setScalar(k);const scene=new T.Scene;scene.add(root);scene.updateMatrixWorld(true);
  const glb=await new Promise((ok,no)=>new GLTFExporter().parse(scene,ok,no,{binary:true,maxTextureSize:2048,animations:clip?[clip]:[]}));
