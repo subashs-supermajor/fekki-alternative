@@ -16,13 +16,18 @@ button.alt{background:#f0eeea;color:#151210}
 button:disabled{opacity:.35}
 button svg,a.btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 a.btn img{position:absolute;width:1px;height:1px;opacity:0}
-#panel{position:absolute;left:12px;right:12px;bottom:16px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;justify-content:center}
+#panel{position:absolute;left:12px;right:12px;bottom:16px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center}
+.colours{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-width:100%;margin-bottom:8px;padding:6px;border-radius:22px;background:rgba(255,255,255,.95);box-shadow:0 1px 2px rgba(21,18,16,.06),0 12px 36px rgba(21,18,16,.14)}
+.colours button{width:44px;min-height:44px;padding:0;border-radius:14px;background:none;border:2px solid transparent}
+.colours button[aria-pressed=true]{border-color:#151210}
+.colours i{display:block;width:28px;height:28px;border-radius:9px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
 .bar{display:flex;gap:8px;padding:8px;border-radius:24px;background:rgba(255,255,255,.95);box-shadow:0 1px 2px rgba(21,18,16,.06),0 12px 36px rgba(21,18,16,.14);width:100%;max-width:420px;box-sizing:border-box}
 .bar>*{flex:1}
 .steps{width:100%;max-width:420px}
 .card{display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:12px 16px;border-radius:18px;background:rgba(255,255,255,.95);text-align:left;color:#151210}
 .card small{flex:none;font-size:13px;color:#5a544f;font-weight:600}
 .card b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.steps .card b{white-space:normal;overflow:auto;max-height:5em}
 .steps .bar>button{padding:0}
 #loader{position:fixed;left:50%;top:50%;z-index:4;width:220px;margin:-30px 0 0 -110px;text-align:center}
 #loader b{display:block;font-size:30px;font-weight:700;margin-bottom:12px}
@@ -111,7 +116,8 @@ a.btn img{position:absolute;width:1px;height:1px;opacity:0}
 
   // The Assemble button and its step controls, used both on this page and inside AR.
   // show(time) puts the model at that moment of its assembly animation
-  function createSteps(show, opened) {
+  // look(step) turns the camera to that step, and look(-1) sets it back
+  function createSteps(show, opened, look) {
     var box = document.createElement('div');
     box.className = 'steps hidden';
     box.innerHTML = '<div class="card" aria-live="polite"><small></small><b></b></div><div class="bar">' +
@@ -126,7 +132,7 @@ a.btn img{position:absolute;width:1px;height:1px;opacity:0}
     label(next, 'Next');
     label(done, 'Close');
     function showSound() { label(sound, muted ? 'Unmute' : 'Mute'); }
-    function read() { speak('Step ' + (step + 1) + '. ' + spoken(info.steps[step]) + '.'); }
+    function read() { speak('Step ' + (step + 1) + '. ' + spoken(info.steps[step]).replace(/[.!?]+$/, '') + '.'); }
 
     function settled(n) { return info.intro + (n + 0.85) * info.seconds; }
     function stop() { clearInterval(timer); timer = null; }
@@ -141,6 +147,7 @@ a.btn img{position:absolute;width:1px;height:1px;opacity:0}
       time = from === undefined ? info.intro + n * info.seconds + 0.01 : from;
       label(pause, 'Pause');
       show(time);
+      if (look && from === undefined) look(n);
       showSound(); // the other set of controls may have muted it
       hush();
       read();
@@ -164,7 +171,7 @@ a.btn img{position:absolute;width:1px;height:1px;opacity:0}
       box.className = on ? 'steps' : 'steps hidden';
       if (opened) opened(on);
       if (on) run(0);
-      else show(0);
+      else { show(0); if (look) look(-1); }
     }
     button.onclick = function () { open(true); };
     done.onclick = function () { open(false); };
@@ -295,11 +302,54 @@ a.btn img{position:absolute;width:1px;height:1px;opacity:0}
       script.src = 'arfloor.js';
       script.onerror = ready;
       script.onload = function () {
-        var made = window.createFloorAR(info);
-        made.ready.then(function () { floorAR = made; ready(); }, ready);
+        var made = window.createFloorAR(info, info.variants && info.variants.length > 1 ? colourRow() : null);
+        made.ready.then(function () {
+          floorAR = made;
+          if (chosen) made.setModel(info.glb); // another colour was picked while it was loading
+          ready();
+        }, ready);
       };
       document.head.appendChild(script);
     });
+  }
+
+  // Colour variants: the same model in other files. Shown only when the model was imported with them
+  var chosen = 0, rows = [];
+  function colourRow() {
+    var row = document.createElement('div');
+    row.className = 'colours';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Colour');
+    info.variants.forEach(function (v, i) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-label', v.name);
+      button.setAttribute('aria-pressed', i === chosen);
+      button.title = v.name;
+      var square = document.createElement('i');
+      square.style.background = v.swatch;
+      button.appendChild(square);
+      button.onclick = function () { pickColour(i); };
+      row.appendChild(button);
+    });
+    rows.push(row);
+    return row;
+  }
+  function pickColour(i) {
+    if (i === chosen) return;
+    chosen = i;
+    var v = info.variants[i];
+    info.glb = v.glb;
+    info.usdz = v.usdz;
+    info.usdzSteps = v.usdzSteps;
+    rows.forEach(function (row) {
+      for (var n = 0; n < row.children.length; n++) row.children[n].setAttribute('aria-pressed', n === i);
+    });
+    var apple = el('apple');
+    if (apple) apple.parentNode.removeChild(apple); // added again, for this colour, once it has loaded
+    viewer.setAttribute('src', v.glb);
+    if (v.usdz) viewer.setAttribute('ios-src', v.usdz);
+    if (floorAR) floorAR.setModel(v.glb);
   }
 
   function build() {
@@ -323,6 +373,8 @@ a.btn img{position:absolute;width:1px;height:1px;opacity:0}
     document.body.appendChild(viewer);
     var panel = el('panel');
     var bar = el('bar');
+    var colours = info.variants && info.variants.length > 1 ? colourRow() : null;
+    if (colours) panel.insertBefore(colours, bar);
     bar.addEventListener('click', function (e) {
       if (pageSteps && e.target.closest && e.target.closest('#room,#apple')) pageSteps.close();
     });
@@ -336,13 +388,29 @@ a.btn img{position:absolute;width:1px;height:1px;opacity:0}
     viewer.addEventListener('load', function () {
       loaded = true;
       real = 1;
-      if (viewer.availableAnimations && viewer.availableAnimations.indexOf('assembly') >= 0 && info.steps.length > 1) {
+      if (pageSteps) {
+        // Another colour has arrived: hold its assembly at rest, as the first one is
+        pageSteps.close();
+        viewer.animationName = 'assembly';
+        viewer.pause();
+        viewer.currentTime = 0;
+      } else if (viewer.availableAnimations && viewer.availableAnimations.indexOf('assembly') >= 0 && info.steps.length) {
         viewer.animationName = 'assembly';
         viewer.pause();
         viewer.currentTime = 0;
         var steps = pageSteps = createSteps(function (t) { viewer.currentTime = t; }, function (on) {
           bar.className = on ? 'bar hidden' : 'bar';
+          if (colours) colours.className = on ? 'colours hidden' : 'colours';
           if (on) viewer.removeAttribute('auto-rotate');
+        }, function (n) {
+          // Work beside the model is out of the usual view on a narrow screen, so the camera goes to it
+          if (!info.focus || !viewer.getCameraOrbit) return;
+          var at = n < 0 ? null : info.focus[n];
+          var orbit = viewer.getCameraOrbit();
+          // Small pieces need the camera closer than the viewer normally allows
+          viewer.minCameraOrbit = at ? 'auto auto 15%' : 'auto auto auto';
+          viewer.cameraTarget = at ? at[0] + 'm ' + at[1] + 'm ' + at[2] + 'm' : 'auto auto auto';
+          viewer.cameraOrbit = orbit.theta + 'rad ' + orbit.phi + 'rad ' + (at ? at[3] : 105) + '%';
         });
         bar.insertBefore(steps.button, bar.firstChild);
         panel.appendChild(steps.box);
@@ -366,7 +434,10 @@ a.btn img{position:absolute;width:1px;height:1px;opacity:0}
   function start() {
     document.getElementById('title').textContent = info.name;
     document.title = info.name + ' in AR';
-    if (!safe(info.glb) || (info.usdz && !safe(info.usdz))) return say('This link is not valid.');
+    var sets = [info].concat(info.variants || []);
+    for (var i = 0; i < sets.length; i++) {
+      if (!safe(sets[i].glb) || (sets[i].usdz && !safe(sets[i].usdz))) return say('This link is not valid.');
+    }
     if (!hasWebGL() || !window.customElements) return fallback();
     real = 0.15;
     var script = document.createElement('script');

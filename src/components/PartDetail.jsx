@@ -17,6 +17,21 @@ export function PartDetail({ product, part, step, onBack }) {
   );
 }
 
+/** One step from a product's steps file. */
+export function GuideStep({ product, step, number, total, onBack }) {
+  const names = product.parts.filter((p) => step.parts.includes(p.id) || step.move?.includes(p.id)).map((p) => p.t);
+  return (
+    <>
+      <div className="part-hd keep">
+        <button className="back" onClick={onBack}><Back />All parts</button>
+        <span className="step-pill">Step {number} of {total}</span>
+      </div>
+      <h2 className="keep step-text">{step.text}</h2>
+      {names.length > 0 && <p className="sub small">{names.length > 8 ? `${names.length} pieces` : names.join(', ')}</p>}
+    </>
+  );
+}
+
 export function PartNav({ product, part }) {
   const i = product.parts.indexOf(part);
   const n = product.parts.length;

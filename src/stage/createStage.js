@@ -1,6 +1,7 @@
 // The 3D studio: light, camera, touch, taking apart. The products themselves are in ../products
+import { stepsOf } from '../guide.js';
 import { floorGrid } from './floorGrid.js';
-import { bake, colourZones, offerColours, wear } from './colourZones.js';
+import { bake } from './colourZones.js';
 import * as T from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { USDZExporter } from 'three/examples/jsm/exporters/USDZExporter.js';
@@ -87,15 +88,22 @@ class Node{constructor(part,x=0,y=0,z=0){this.part=part;this.g=new T.Group;this.
 class Part{constructor(id,def){this.id=id;this.def=def;this.mats={};this.root=new Node(this);this.e=V(...(def.e||[0,0,0]))}
  mat(k){if(!this.mats[k]){const m=new T.MeshPhysicalMaterial(KIND[k]);m.envMapIntensity=k=='paint'?.72:ENV;skin(m,k);m.userData={o:KIND[k].opacity??1,t:!!KIND[k].transparent,ei:KIND[k].emissiveIntensity||0,em:m.emissive.clone()};this.mats[k]=m}return this.mats[k]}}
 const holder=new T.Group,ruler=new T.Group;scene.add(holder,ruler);
-let W=0,Hh=0,dirty=true,now=null,parts=[],sel=new Set,clock=0,framing=false,asmStep=-1,asmT=0;const made={};
+let W=0,Hh=0,dirty=true,now=null,parts=[],sel=new Set,clock=0,framing=false,asmStep=-1,asmT=0,order=[],when=new Map,aside;const made={};
 const cur={v:[0,.5,0,4,.6,.3],az:0,el:0,zoom:1.15,ex:0,gh:0,wk:0,pad:[0,0,0,0]},goal={v:[0,.5,0,4,.6,.3],az:0,el:0,zoom:1,ex:0,gh:0,wk:0,pad:[0,0,0,0]},red=new T.Color(0xe8400a);
 function make(p){if(made[p.id])return made[p.id];const g=new T.Group,map={};for(const d of p.parts)map[d.id]=new Part(d.id,d);p.build(id=>map[id].root,{rad,V,T,outline});for(const id in map){map[id].root.done();g.add(map[id].root.g)}g.scale.setScalar(p.scale||1);if(p.imported){g.updateMatrixWorld(true);const b=new T.Box3;g.traverse(m=>{if(!m.isMesh)return;const fm=Array.isArray(m.material)?m.material[0]:m.material;if(fm?.transparent)return;if(!m.isSkinnedMesh)return b.expandByObject(m,true);
  // A skinned mesh is drawn where its bones put it
- m.skeleton.update();const v=new T.Vector3();for(let i=0;i<m.geometry.attributes.position.count;i++){v.fromBufferAttribute(m.geometry.attributes.position,i);m.boneTransform(i,v);b.expandByPoint(v.applyMatrix4(m.matrixWorld))}});if(b.isEmpty())b.setFromObject(g,true);if(Number.isFinite(b.min.y))g.position.y=-b.min.y}return made[p.id]={g,map,p,zones:null}}
-function open(p,first){const m=make(p);if(now!=m){fade();if(now)holder.remove(now.g);holder.add(m.g);now=m;parts=Object.values(m.map);clock=0;goal.wk=0}asmStep=-1;asmT=0;clearRuler();rulerMid=rulerPx=rulerBox=null;color(p.colours[p.colour]);frameColor(p.frames?.[p.frame]);sel=new Set;frameUp();if(first)snap();posed='';dirty=true}
-function color(c){if(now){for(const q of parts)if(q.mats.paint)q.mats.paint.color.set(c);wear(now.zones?.body,c)}dirty=true}
-function frameColor(c){if(now)wear(now.zones?.frame,c);dirty=true}
-function pose(){if(asmStep>=0){for(let i=0;i<parts.length;i++){const q=parts[i];if(i>asmStep){q.root.g.visible=false;continue}q.root.g.visible=true;if(i<asmStep)q.root.g.position.set(0,0,0);else{const ease=1-Math.pow(1-asmT,3),off=q.e.lengthSq()>.0001?q.e:V(0,.35,0);q.root.g.position.copy(off).multiplyScalar(1-ease)}for(const m of Object.values(q.mats)){const u=m.userData;if(m.transparent!=u.t){m.transparent=u.t;m.needsUpdate=true}m.depthWrite=!u.t;m.opacity=u.o;m.emissive.copy(u.em);m.emissiveIntensity=u.ei}}return}
+ m.skeleton.update();const v=new T.Vector3();for(let i=0;i<m.geometry.attributes.position.count;i++){v.fromBufferAttribute(m.geometry.attributes.position,i);m.boneTransform(i,v);b.expandByPoint(v.applyMatrix4(m.matrixWorld))}});if(b.isEmpty())b.setFromObject(g,true);if(Number.isFinite(b.min.y))g.position.y=-b.min.y}return made[p.id]={g,map,p}}
+function open(p,first){const m=make(p);if(now!=m){fade();if(now)holder.remove(now.g);holder.add(m.g);now=m;parts=Object.values(m.map);clock=0;goal.wk=0}asmStep=-1;asmT=0;order=stepsOf(m.p);when=moves(order);aside=beside(m.p);clearRuler();rulerMid=rulerPx=rulerBox=null;color(p.colours[p.colour]);sel=new Set;frameUp();if(first)snap();posed='';dirty=true}
+// The steps at which each piece moves: the first brings it in, later ones carry its group along
+function moves(steps){const out=new Map;steps.forEach((s,i)=>{for(const id of[...s.parts,...s.move||[]]){if(!out.has(id))out.set(id,[]);out.get(id).push({i,aside:!!s.aside})}});return out}
+// Where a group is put together before it is fitted: a model's width to one side
+const ZERO=V(),beside=p=>V((p.size?.x||1)*1.05/(p.scale||1),0,0);
+// Work done beside the model is out of the usual view, so the camera goes to it
+function followAside(step){const s=order[step],fromAside=(s.move||[]).some(id=>(when.get(id)||[]).filter(e=>e.i<step).pop()?.aside);if(!s.aside&&!fromAside)return;
+ const box=new T.Box3,one=new T.Box3;for(const t of[0,1]){asmT=t;pose();now.g.updateMatrixWorld(true);for(const q of parts)if(q.root.g.visible&&(sel.has(q.id)||(s.aside&&q.root.g.position.equals(aside))))box.union(one.setFromObject(q.root.g))}
+ asmT=0;pose();if(box.isEmpty())return;const v=now.p.view,c=box.getCenter(V()),r=box.getBoundingSphere(new T.Sphere).radius;goal.v=[c.x,c.y,c.z,Math.min(v.d*1.25,Math.max(v.d*.45,r*4)),v.az,v.el]}
+function color(c){if(now){for(const q of parts)if(q.mats.paint)q.mats.paint.color.set(c)}dirty=true}
+function pose(){if(asmStep>=0){for(let i=0;i<parts.length;i++){const q=parts[i],ev=when.get(q.id)||[],at=ev.findLastIndex?ev.findLastIndex(e=>e.i<=asmStep):ev.map(e=>e.i<=asmStep).lastIndexOf(true);if(ev.length&&at<0){q.root.g.visible=false;continue}q.root.g.visible=true;if(at<0)q.root.g.position.set(0,0,0);else{const to=ev[at].aside?aside:ZERO;if(ev[at].i<asmStep)q.root.g.position.copy(to);else{const ease=1-Math.pow(1-asmT,3),from=at?(ev[at-1].aside?aside:ZERO):V().copy(q.e.lengthSq()>.0001?q.e:V(0,.35,0)).add(to);q.root.g.position.copy(from).lerp(to,ease)}}for(const m of Object.values(q.mats)){const u=m.userData;if(m.transparent!=u.t){m.transparent=u.t;m.needsUpdate=true}m.depthWrite=!u.t;m.opacity=u.o;m.emissive.copy(u.em);m.emissiveIntensity=u.ei}}return}
  const k=cur.ex;for(const q of parts){q.root.g.visible=true;q.root.g.position.copy(q.e).multiplyScalar(k)}now.p.work?.(cur.wk,clock,(id,n)=>{let o=now.map[id].root;for(const x of(n||'').split('.').filter(Boolean))o=o.kids[x];return o},(id,m,v)=>{const q=now.map[id].mats[m];if(q)q.userData.glow=v});
  const glassy=now.p.glass||[];for(const q of parts){const on=sel.has(q.id),fade=on||!sel.size?0:.87*cur.gh,g=Math.max(fade,glassy.includes(q.id)?.8*cur.wk*(1-cur.gh):0);for(const m of Object.values(q.mats)){const u=m.userData,op=(u.lit&&u.glow>0?Math.max(u.o,u.lit):u.o)*(1-g)+(u.o==0?(u.glow||0)*.75*(1-g):0),tr=u.t||g>.005;if(m.transparent!=tr){m.transparent=tr;m.needsUpdate=true}m.depthWrite=!tr;m.opacity=op;if(on&&sel.size>1){m.emissive.copy(red);m.emissiveIntensity=.25*cur.gh}else{if(u.glow>0&&u.glowHex!==undefined){m.emissive.setHex(u.glowHex);if(u.col)m.color.setHex(u.glowHex)}else{m.emissive.copy(u.em);if(u.col)m.color.copy(u.col)}m.emissiveIntensity=(u.ei+(u.glow||0))*(1-g)}}}}
 let posed='';key.shadow.autoUpdate=sky.shadow.autoUpdate=false;
@@ -151,7 +159,7 @@ function thumbs(p){const m=make(p),out={},s=new T.Scene;s.environment=scene.envi
  for(const id of L.map(q=>q.id)){const b=new T.Box3;for(const q of L){q.root.g.visible=q.id==id;if(q.root.g.visible)b.expandByObject(q.root.g)}const o=b.getCenter(V()),r=b.getBoundingSphere(new T.Sphere).radius,A=p.view.az,e=.35;c.position.set(o.x+Math.sin(A)*Math.cos(e)*r*4.5,o.y+Math.sin(e)*r*4.3,o.z+Math.cos(A)*Math.cos(e)*r*4.5);c.lookAt(o);ren.render(s,c);out[id]=canvas.toDataURL()}
  for(const q of L)q.root.g.visible=true;s.remove(m.g);if(par)par.add(m.g);ren.shadowMap.enabled=sh;posed='';size();return out}
 function dispose(){stageRO.disconnect();canvas.remove();ghost.remove();ren.dispose();ren.forceContextLoss()}
-function assemble(step){if(!now)return;if(step<0||step>=parts.length){asmStep=-1;asmT=0;sel=new Set;goal.gh=0;frameUp(true);dirty=true;return}asmStep=step;asmT=0;goal.ex=0;goal.wk=0;goal.gh=0;sel=new Set([parts[step].id]);frameUp(false);sel=new Set();dirty=true}
+function assemble(step){if(!now)return;if(step<0||step>=order.length){asmStep=-1;asmT=0;sel=new Set;goal.gh=0;frameUp(true);dirty=true;return}asmStep=step;asmT=0;goal.ex=0;goal.wk=0;goal.gh=0;sel=new Set([...order[step].parts,...order[step].move||[]]);frameUp(false);followAside(step);sel=new Set();dirty=true}
 let sized=null;
 function measure(){if(!now)return null;const key=[now.p.id,cur.ex.toFixed(2),cur.wk>0,asmStep].join();if(sized?.key===key)return sized.value;
  now.g.updateMatrixWorld(true);const b=new T.Box3,one=new T.Box3;
@@ -184,23 +192,36 @@ async function exportModel(p){const m=make(p),L=Object.values(m.map),out=new T.G
  const box=new T.Box3().setFromObject(out),size=box.getSize(V()),longest=Math.max(size.x,size.y,size.z);
  let k=1/(p.scale||1);if(p.imported&&p.normScale){const real=longest/p.normScale;k=real>.15&&real<8?1/p.normScale:1}
  const c=box.getCenter(V()),root=new T.Group,inner=new T.Group;inner.position.set(-c.x,-box.min.y,-c.z);while(out.children.length)inner.add(out.children[0]);
- const{clip,steps}=assemblyClip(L,held,p.scale||1);root.add(inner);root.scale.setScalar(k);const scene=new T.Scene;scene.add(root);scene.updateMatrixWorld(true);
+ const{clip,steps}=assemblyClip(p,m.map,held);root.add(inner);root.scale.setScalar(k);const scene=new T.Scene;scene.add(root);scene.updateMatrixWorld(true);
  const glb=await new Promise((ok,no)=>new GLTFExporter().parse(scene,ok,no,{binary:true,maxTextureSize:2048,animations:clip?[clip]:[]}));
  let usdz=null;try{usdz=await new USDZExporter().parse(scene)}catch(e){console.warn('No iPhone file:',e)}
  if(usdz)try{usdz=await slimUsdz(usdz)}catch(e){console.warn('iPhone file left full size:',e)}
  // A second iPhone file that plays the assembly, since Apple's AR viewer has no room for buttons
  let usdzSteps=null;if(usdz&&clip)try{usdzSteps=animateUsdz(usdz,scene,clip)}catch(e){console.warn('No iPhone assembly:',e)}
- return{glb,usdz,usdzSteps,steps,intro:INTRO,seconds:STEP}}
+ return{glb,usdz,usdzSteps,steps,focus:clip?sideViews(p,m.map,held,scene,k):[],intro:INTRO,seconds:STEP}}
 // One animation that builds the product part by part. It starts and ends put together
 const INTRO=.5,STEP=1.6;
-function assemblyClip(list,held,scale){const used=list.filter(q=>held.has(q)),steps=used.map(q=>q.def?.t||q.id);
- if(used.length<2)return{clip:null,steps:[]};
- const end=INTRO+used.length*STEP,tracks=[];
- used.forEach((q,i)=>{const g=held.get(q),from=(q.e.lengthSq()>.0001?q.e:V(0,.35,0)).clone().multiplyScalar(scale),at=INTRO+i*STEP,
-  times=[0,.2,.201,at,at+.001,at+STEP*.8,end],moved=[0,0,1,1,1,0,0],size=[1,1,0,0,1,1,1];
-  tracks.push(new T.VectorKeyframeTrack(g.uuid+'.position',times,moved.flatMap(m=>[from.x*m,from.y*m,from.z*m])),
-   new T.VectorKeyframeTrack(g.uuid+'.scale',times,size.flatMap(s=>[s,s,s])))});
+function assemblyClip(p,map,held){const scale=p.scale||1,shown=s=>[...s.parts,...s.move||[]].map(id=>map[id]).filter(q=>held.has(q));
+ // A step from a steps file may only give an instruction. It stays, with nothing moving
+ const used=stepsOf(p).filter(s=>p.imported||shown(s).length),steps=used.map(s=>s.text);
+ if(!used.some(s=>shown(s).length))return{clip:null,steps:[]};
+ const end=INTRO+used.length*STEP,tracks=[],away=beside(p),spot=e=>(e.aside?away:ZERO).clone().multiplyScalar(scale);
+ for(const[id,ev]of moves(used)){const q=map[id];if(!q||!held.has(q))continue;const g=held.get(q),
+  from=(q.e.lengthSq()>.0001?q.e:V(0,.35,0)).clone().multiplyScalar(scale).add(spot(ev[0])),times=[0,.2,.201],at=[ZERO,ZERO,from],size=[1,1,0];
+  ev.forEach((e,n)=>{const t=INTRO+e.i*STEP,was=n?spot(ev[n-1]):from;times.push(t,t+.001,t+STEP*.8);at.push(was,was,spot(e));size.push(n?1:0,1,1)});
+  times.push(end);at.push(spot(ev[ev.length-1]));size.push(1);
+  tracks.push(new T.VectorKeyframeTrack(g.uuid+'.position',times,at.flatMap(v=>[v.x,v.y,v.z])),
+   new T.VectorKeyframeTrack(g.uuid+'.scale',times,size.flatMap(s=>[s,s,s])))}
  return{clip:new T.AnimationClip('assembly',end,tracks),steps}}
+// Where a phone should look at each step that is worked beside the model, and how close. Others are null
+function sideViews(p,map,held,scene,k){const away=beside(p).multiplyScalar((p.scale||1)*k),boxes=new Map([...held].map(([q,g])=>[q,new T.Box3().setFromObject(g)])),all=new T.Box3;boxes.forEach(b=>all.union(b));
+ const size=b=>b.getBoundingSphere(new T.Sphere).radius,whole=size(all),used=stepsOf(p).filter(s=>p.imported||s.parts.some(id=>held.has(map[id]))),events=moves(used);
+ return used.map((s,i)=>{const ids=[...s.parts,...s.move||[]],box=new T.Box3,add=(q,aside)=>{const b=boxes.get(q);if(b)box.union(aside?b.clone().translate(away):b)};
+  const wasAside=id=>(events.get(id)||[]).filter(e=>e.i<i).pop()?.aside;
+  if(!s.aside&&!(s.move||[]).some(wasAside))return null;
+  for(const id of ids){add(map[id],s.aside);if(wasAside(id))add(map[id],true)}
+  if(s.aside)for(const id of events.keys())if(wasAside(id))add(map[id],true);
+  if(box.isEmpty())return null;const c=box.getCenter(V());return[...c.toArray().map(n=>+n.toFixed(3)),Math.round(Math.min(130,Math.max(24,size(box)/whole*115)))]})}
 function setRuler(on){clearRuler();rulerMid=null;rulerPx=null;rulerBox=on&&now?measure().box:null;rulerSides='';goal.zoom=on?1.2:1;dirty=true}
 function clearRuler(){for(const line of ruler.children)line.geometry.dispose();ruler.clear()}
 // The lines stand just outside the model, on the sides that face the camera: width and depth along the
@@ -217,5 +238,5 @@ function layRuler(){if(!rulerBox)return;const{min,max}=rulerBox,pad=.09,y0=.005,
  rulerMid={x:V(cx,y0,front),y:V(x,(min.y+max.y)/2,z),z:V(side,y0,cz)}}
 function rulerScreen(){return rulerPx}
 function placeLabels(){if(!rulerMid||!W||!Hh)return;const proj=p=>{const v=p.clone().project(cam);return[Math.round((v.x*.5+.5)*W),Math.round((-v.y*.5+.5)*Hh)]};rulerPx={x:proj(rulerMid.x),y:proj(rulerMid.y),z:proj(rulerMid.z)}}
-return{canvas,open,color,frameColor,grid(x){squares.visible=x;dirty=true},choose,pick,thumbs,tick,snap,dispose,assemble,measure,exportModel,setRuler,rulerScreen,home(){frameUp(true)},pad(...p){goal.pad=p;dirty=true},get apart(){return goal.ex},set apart(x){goal.ex=x;if(x)goal.wk=0;frameUp()},get work(){return goal.wk},set work(x){goal.wk=x;if(x){goal.ex=0;clock=0}frameUp()},still(n){while(still.n<Math.min(n,still.max)){still.wait=1;sample()}}}
+return{canvas,open,color,grid(x){squares.visible=x;dirty=true},choose,pick,thumbs,tick,snap,dispose,assemble,measure,exportModel,setRuler,rulerScreen,home(){frameUp(true)},pad(...p){goal.pad=p;dirty=true},get apart(){return goal.ex},set apart(x){goal.ex=x;if(x)goal.wk=0;frameUp()},get work(){return goal.wk},set work(x){goal.wk=x;if(x){goal.ex=0;clock=0}frameUp()},still(n){while(still.n<Math.min(n,still.max)){still.wait=1;sample()}}}
 }

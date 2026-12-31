@@ -11,7 +11,7 @@ import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 
 const PORT = 5180;
-const KEEP = 24; // models held in memory
+const KEEP = 90; // models held in memory
 const LIMIT = 250 * 1024 * 1024;
 const TYPES = { glb: 'model/gltf-binary', usdz: 'model/vnd.usdz+zip', json: 'application/json' };
 // The same phone page and floor placement as on the deployed site
@@ -42,7 +42,8 @@ function share() {
       if (path === '/api/ar') {
         const asked = new URLSearchParams(query);
         const found = names.get(`${asked.get('find')}|${asked.get('v') || ''}`);
-        res.writeHead(models.has(found) ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        // The computer's page, on localhost, asks here whether its saved link still opens
+        res.writeHead(models.has(found) ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
         return res.end(JSON.stringify(models.has(found) ? { url: `/${found}.json` } : { error: 'Not shared.' }));
       }
       const page = /^\/[\w-]+$/.test(path) ? '/ar.html' : path;

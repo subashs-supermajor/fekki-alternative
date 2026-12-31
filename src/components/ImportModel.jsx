@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { analyzeGltfScene, hydrateProduct, parseGltfBuffer, saveImportedProduct } from '../importedProducts.js';
 import { createStage } from '../stage/createStage.js';
 import { studioPicture } from '../homePictures.js';
 import { freeName, isTaken } from '../names.js';
+import { resolveSteps } from '../guide.js';
+import GuideField from './GuideField.jsx';
+import { nodeNames } from '../guideLayout.js';
+import VariantField from './VariantField.jsx';
 import { go } from '../useHashRoute.js';
 import { Apart, Back } from './Icons.jsx';
 
@@ -33,7 +37,15 @@ export default function ImportModel({ owner, existingIds, existingNames, onSaved
   const [line, setLine] = useState('');
   const [make, setMake] = useState('Imported');
   const [photo, setPhoto] = useState('');
+  const [guide, setGuide] = useState(null); // the steps file: { file, rows }
+  const [colours, setColours] = useState([]); // other colour variants: { name, swatch, buffer }
+  const [mainLook, setMainLook] = useState({ name: 'Original', swatch: '#d8d8d6' });
   const lookRef = useRef(undefined); // parts the app added to the model in the preview
+  const previewRef = useRef(null);
+
+  // The model's own names and groups, which a steps file may use
+  const names = useMemo(() => (fileInfo ? nodeNames(fileInfo.gltf) : []), [fileInfo]);
+  const named = parts.map((p) => ({ ...p, ...names[p.meshIndex] }));
 
   // Initialize dedicated 3D preview stage
   useEffect(() => {
@@ -75,6 +87,7 @@ export default function ImportModel({ owner, existingIds, existingNames, onSaved
     );
     stage.open(previewProduct, true);
     lookRef.current = previewProduct._rig?.look;
+    previewRef.current = previewProduct;
     stage.apart = explodePreview ? 1 : 0;
     stage.snap();
   }, [fileInfo, analysis, parts, explodePreview]);
@@ -108,6 +121,8 @@ export default function ImportModel({ owner, existingIds, existingNames, onSaved
       setLine(`3D model with ${info.parts.length} interactive ${info.parts.length === 1 ? 'part' : 'parts'}.`);
       setExplodePreview(false);
       setPhoto('');
+      setGuide(null);
+      setColours([]);
     } catch (err) {
       setError(`Could not parse 3D model: ${err?.message || 'Invalid file'}`);
     } finally {
@@ -175,6 +190,16 @@ export default function ImportModel({ owner, existingIds, existingNames, onSaved
       setError(`The ID "${cleanId}" is already in use. Choose a different ID.`);
       return;
     }
+    const steps = guide ? resolveSteps(guide.rows, parts).map((s) => ({ text: s.text, parts: s.ids, move: s.move, aside: s.aside })) : [];
+    if (guide && !steps.some((s) => s.parts.length)) {
+      setError('No step in the steps file has a part. Add parts to the steps, or remove the file.');
+      return;
+    }
+    const names = [mainLook, ...colours].map((v) => v.name.trim().toLowerCase());
+    if (colours.length && (names.includes('') || new Set(names).size < names.length)) {
+      setError('Give each colour its own name.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -195,6 +220,10 @@ export default function ImportModel({ owner, existingIds, existingNames, onSaved
         offset: analysis.offset,
         view: analysis.view,
         parts,
+        guide: guide ? { file: guide.file, steps } : null,
+        variants: colours.length
+          ? [mainLook, ...colours].map((v) => ({ name: v.name.trim(), swatch: parseInt(v.swatch.slice(1), 16), buffer: v.buffer }))
+          : null,
         photo: thumb,
         photoLook: lookRef.current,
         buffer: fileInfo.buffer,
@@ -457,6 +486,18 @@ export default function ImportModel({ owner, existingIds, existingNames, onSaved
                     Capture current 3D angle
                   </button>
                 </div>
+
+                <VariantField
+                  gltf={fileInfo.gltf}
+                  fileName={fileInfo.name}
+                  count={parts.length}
+                  main={mainLook}
+                  onMain={setMainLook}
+                  colours={colours}
+                  onColours={setColours}
+                />
+
+                <GuideField parts={named} guide={guide} onGuide={setGuide} getPictures={() => stageRef.current?.thumbs(previewRef.current) || {}} />
 
                 <div className="import-actions">
                   <button type="button" className="alt" onClick={() => goToStep(2)}>

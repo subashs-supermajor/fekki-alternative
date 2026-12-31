@@ -1,0 +1,62 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 1192 >>
+stream
+BT /F2 16 Tf 50 790 Td (Assembly steps - example) Tj ET
+BT /F1 11 Tf 50 768 Td (Replace these with your own steps. In Parts, use your model's part names, separated by ";".) Tj ET
+BT /F1 11 Tf 50 752 Td (A name ending in * means every part that starts with it.) Tj ET
+BT /F2 11 Tf 56 716 Td (Step) Tj ET
+BT /F2 11 Tf 110 716 Td (Instruction) Tj ET
+BT /F2 11 Tf 360 716 Td (Parts) Tj ET
+50 707 m 545 707 l S
+BT /F1 11 Tf 56 686 Td (1) Tj ET
+BT /F1 11 Tf 110 686 Td (Fit the wheels to the base) Tj ET
+BT /F1 11 Tf 360 686 Td (Wheel*; Base) Tj ET
+50 677 m 545 677 l S
+BT /F1 11 Tf 56 656 Td (2) Tj ET
+BT /F1 11 Tf 110 656 Td (Push the gas lift into the base) Tj ET
+BT /F1 11 Tf 360 656 Td (Gas lift) Tj ET
+50 647 m 545 647 l S
+BT /F1 11 Tf 56 626 Td (3) Tj ET
+BT /F1 11 Tf 110 626 Td (Attach the seat on top) Tj ET
+BT /F1 11 Tf 360 626 Td (Seat; Seat plate) Tj ET
+50 617 m 545 617 l S
+BT /F1 11 Tf 56 596 Td (4) Tj ET
+BT /F1 11 Tf 110 596 Td (Screw on the left armrest) Tj ET
+BT /F1 11 Tf 360 596 Td (Armrest L*) Tj ET
+50 587 m 545 587 l S
+BT /F1 11 Tf 56 566 Td (5) Tj ET
+BT /F1 11 Tf 110 566 Td (Screw on the right armrest) Tj ET
+BT /F1 11 Tf 360 566 Td (Armrest R*) Tj ET
+50 557 m 545 557 l S
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000001494 00000 n 
+0000001564 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1639
+%%EOF

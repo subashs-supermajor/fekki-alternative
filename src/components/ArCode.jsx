@@ -69,9 +69,12 @@ export default function ArCode({ product, onExport }) {
         The phone must be on the same Wi-Fi as this computer. {state.iphone ? 'AR works on iPhone and iPad; ' : ''}
         Android shows the model in 3D, and needs an https web address for AR.
       </p> */}
-      <button type="button" className="alt" style={{ display: 'block', margin: '0 auto' }} onClick={copyLink}>
-        {copied ? 'Copied!' : 'Copy link'}
-      </button>
+      <div className="ar-links">
+        <button type="button" className="alt" onClick={copyLink}>
+          {copied ? 'Copied!' : 'Copy link'}
+        </button>
+        <a className="alt ar-open" href={state.url} target="_blank" rel="noreferrer">Open</a>
+      </div>
     </div>
   );
 }

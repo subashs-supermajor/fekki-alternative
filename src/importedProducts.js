@@ -259,6 +259,7 @@ export function hydrateProduct(record, gltf) {
     // The name it was imported under: the movement, sound and added parts are chosen from it
     kind: record.name,
     shares: record.shares || {},
+    guide: record.guide || null,
     line: record.line,
     make: record.make || 'Imported',
     workMode,
@@ -769,14 +770,31 @@ export async function loadImportedProducts(user, firstOwner) {
   const hydrated = [];
   for (const rec of records) {
     try {
-      const gltf = await parseGltfBuffer(rec.buffer.slice(0));
-      hydrated.push(hydrateProduct(rec, gltf));
+      hydrated.push(await toProduct(rec));
     } catch (err) {
       console.warn('Failed to load imported model:', rec.id, err);
     }
   }
   return { products: hydrated, ids: all.map((r) => r.id) };
 }
+
+/** A record as a product, with a product of its own for each colour variant. */
+async function toProduct(record) {
+  const product = hydrateProduct(record, await parseGltfBuffer(record.buffer.slice(0)));
+  if (!(record.variants?.length > 1)) return product;
+  // The first colour is the model itself; each other one is its own file of the same product
+  product.variants = [];
+  for (const [i, { name, swatch, buffer }] of record.variants.entries()) {
+    const own = i ? hydrateProduct({ ...record, id: `${record.id}~${i}`, buffer }, await parseGltfBuffer(buffer.slice(0))) : null;
+    product.variants.push({ name, swatch, product: own });
+  }
+  product.colours = Object.fromEntries(product.variants.map((v) => [v.name, v.swatch]));
+  product.colour = product.variants[0].name;
+  return product;
+}
+
+/** What is on screen for the chosen colour. */
+export const shownAs = (product) => product.variants?.find((v) => v.name === product.colour)?.product || product;
 
 export async function saveImportedProduct(record) {
   const db = await openDb();
@@ -786,8 +804,7 @@ export async function saveImportedProduct(record) {
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
   });
-  const gltf = await parseGltfBuffer(record.buffer.slice(0));
-  return hydrateProduct(record, gltf);
+  return toProduct(record);
 }
 
 export async function deleteImportedProduct(id) {

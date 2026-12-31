@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { firstAccountId, getSession, logoutUser, SESSION_KEY } from './auth.js';
 import ArView from './components/ArView.jsx';
 import CreateAccount from './components/CreateAccount.jsx';
@@ -25,7 +26,7 @@ export default function App() {
   // "See it work", "Take apart" and dragging all hide the hint for the rest of the visit
   const [moved, setMoved] = useState(false);
   const [user, setUser] = useState(() => getSession());
-  const [fresh, setFresh] = useState(''); // the model just imported, which opens on its QR code
+  const [fresh, setFresh] = useState(''); // the model just imported, which is uploaded for phones at once
   const [savedIds, setSavedIds] = useState([]); // of every account, so that none is reused
   const [loaded, setLoaded] = useState(false);
 
@@ -93,9 +94,13 @@ export default function App() {
   };
 
   const handleSaved = (newProduct) => {
-    setImported((prev) => [...prev.filter((p) => p.id !== newProduct.id), newProduct]);
-    setSavedIds((prev) => [...prev, newProduct.id]);
-    setFresh(newProduct.id);
+    // The new model is listed before its page is opened. Safari would otherwise see the
+    // new address first, take the model for an unknown one and go home
+    flushSync(() => {
+      setImported((prev) => [...prev.filter((p) => p.id !== newProduct.id), newProduct]);
+      setSavedIds((prev) => [...prev, newProduct.id]);
+      setFresh(newProduct.id);
+    });
   };
 
   const handleRename = async (id, name) => {

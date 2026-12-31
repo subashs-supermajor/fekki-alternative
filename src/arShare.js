@@ -8,29 +8,44 @@ const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
 
 const TYPES = { glb: 'model/gltf-binary', usdz: 'model/vnd.usdz+zip', json: 'application/json' };
 
-/** The chosen colours, which get their own files and link. */
-const variantOf = (product) =>
-  [[product.colour, product.colours], [product.frame, product.frames]]
-    .filter(([chosen, all]) => chosen && chosen !== Object.keys(all || {})[0]) // the first one is the model as it is
-    .map(([chosen]) => fileName(chosen))
-    .join('-');
+/** A built-in product's chosen colour gets its own files and link. Imported colours share one page. */
+const variantOf = (product) => {
+  const first = Object.keys(product.colours || {})[0]; // the first one is the model as it is
+  return product.imported || !product.colour || product.colour === first ? '' : fileName(product.colour);
+};
+
+/** The files of each colour, sent with `put`, as the list the phone page offers. */
+async function colourList(files, main, put) {
+  const list = [];
+  for (const [i, v] of (files.variants || []).entries()) {
+    const sent = i ? await put(v.files, i) : main;
+    list.push({ name: v.name, swatch: `#${v.swatch.toString(16).padStart(6, '0')}`, ...sent });
+  }
+  return list;
+}
 
 /** Returns null when there is no local share server, which is the case on a deployed site. */
 async function overWifi(product, files, info) {
-  const id = newId();
-  const playId = newId();
   const link = { 'x-ar': '1', 'x-name': fileName(product.name), 'x-variant': variantOf(product) };
-  const send = async (ext, body, name = id) => {
-    const res = await fetch(`/__ar/${name}.${ext}`, { method: 'POST', headers: link, body });
+  const send = async (ext, body, id) => {
+    const res = await fetch(`/__ar/${id}.${ext}`, { method: 'POST', headers: link, body });
     const answer = await res.json().catch(() => null);
     if (answer?.url) return answer.url;
     if (answer?.error) throw new Error(answer.error);
     return null;
   };
-  if (!(await send('glb', files.glb))) return null;
-  if (files.usdz) await send('usdz', files.usdz);
-  if (files.usdzSteps) await send('usdz', files.usdzSteps, playId);
-  return send('json', JSON.stringify({ ...info, glb: `/${id}.glb`, usdz: files.usdz ? `/${id}.usdz` : '', usdzSteps: files.usdzSteps ? `/${playId}.usdz` : '' }));
+  const sendSet = async (set) => {
+    const id = newId();
+    const playId = newId();
+    if (!(await send('glb', set.glb, id))) return null;
+    if (set.usdz) await send('usdz', set.usdz, id);
+    if (set.usdzSteps) await send('usdz', set.usdzSteps, playId);
+    return { glb: `/${id}.glb`, usdz: set.usdz ? `/${id}.usdz` : '', usdzSteps: set.usdzSteps ? `/${playId}.usdz` : '' };
+  };
+  const main = await sendSet(files);
+  if (!main) return null;
+  const variants = await colourList(files, main, sendSet);
+  return send('json', JSON.stringify({ ...info, ...main, variants }), newId());
 }
 
 async function overBlob(product, files, info) {
@@ -51,16 +66,23 @@ async function overBlob(product, files, info) {
     });
     return result.url;
   };
-  const glb = await put('glb', files.glb);
-  const usdz = files.usdz ? await put('usdz', files.usdz) : '';
-  const usdzSteps = files.usdzSteps ? await put('usdz', files.usdzSteps, `${stem}-assembly`) : '';
-  await put('json', JSON.stringify({ ...info, glb, usdz, usdzSteps }));
+  const sendSet = async (set, i) => {
+    const name = i ? `${stem}-v${i}` : stem;
+    return {
+      glb: await put('glb', set.glb, name),
+      usdz: set.usdz ? await put('usdz', set.usdz, name) : '',
+      usdzSteps: set.usdzSteps ? await put('usdz', set.usdzSteps, `${name}-assembly`) : '',
+    };
+  };
+  const main = await sendSet(files, 0);
+  const variants = await colourList(files, main, sendSet);
+  await put('json', JSON.stringify({ ...info, ...main, variants }));
   // The short link: <site>/<model name>, which opens ar.html (see vercel.json)
   return `${location.origin}/${spot.folder}${variant ? `?v=${variant}` : ''}`;
 }
 
 export async function shareForPhone(product, files) {
-  const info = { name: product.name, steps: files.steps, intro: files.intro, seconds: files.seconds };
+  const info = { name: product.name, steps: files.steps, focus: files.focus, intro: files.intro, seconds: files.seconds };
   const url = (await overWifi(product, files, info)) || (await overBlob(product, files, info));
   if (url) return url;
   // The built-in products can still be rebuilt on the phone itself

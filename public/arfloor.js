@@ -70,7 +70,7 @@ const STYLE = `
 const PHONE = `<svg id="xr-phone" viewBox="0 0 44 80" aria-hidden="true"><rect x="2" y="2" width="40" height="76" rx="8" fill="#151210" stroke="#fff" stroke-width="3"/><path d="M22 30l9 5v10l-9 5-9-5V35zM13 35l9 5 9-5M22 40v10" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
 const DOTS = 3000;
 
-function createFloorAR(info) {
+function createFloorAR(info, colours) {
   const style = document.createElement('style');
   style.textContent = STYLE;
   document.head.appendChild(style);
@@ -87,7 +87,7 @@ function createFloorAR(info) {
   const show = (id, on) => el(id).classList.toggle('hidden', !on);
   // A tap on a control must not also place or move the model
   ui.addEventListener('beforexrselect', (e) => {
-    if (e.target.closest && e.target.closest('button,.card,.bar')) e.preventDefault();
+    if (e.target.closest && e.target.closest('button,.card,.bar,.colours')) e.preventDefault();
   });
 
   let noteTimer = 0;
@@ -116,8 +116,10 @@ function createFloorAR(info) {
   let placed = false;
   let scale = 1;
 
+  let wanted = info.glb;
+
   async function load() {
-    const gltf = await new GLTFLoader().loadAsync(info.glb);
+    const gltf = await new GLTFLoader().loadAsync(wanted);
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -128,6 +130,20 @@ function createFloorAR(info) {
     camera = new THREE.PerspectiveCamera();
     scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 
+    holder = new THREE.Group();
+    holder.visible = false;
+    dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.011, 10).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.9, depthWrite: false }), DOTS);
+    dots.count = 0;
+    dots.frustumCulled = false;
+    scene.add(dots, holder);
+
+    wear(gltf);
+    renderer.setAnimationLoop(frame);
+  }
+
+  /** Puts a loaded file on the marked spot, in place of any other colour. */
+  function wear(gltf) {
     const model = gltf.scene;
     // The footprint comes from what can be seen: a piece collapsed to a point would stretch it
     model.updateMatrixWorld(true);
@@ -141,22 +157,24 @@ function createFloorAR(info) {
     const middle = box.getCenter(new THREE.Vector3());
     model.position.x -= middle.x; // stands centred on the marked spot
     model.position.z -= middle.z;
-    holder = new THREE.Group();
+    holder.clear();
     holder.add(model);
-    holder.visible = false;
-    dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.011, 10).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.9, depthWrite: false }), DOTS);
-    dots.count = 0;
-    dots.frustumCulled = false;
-    scene.add(dots, holder);
-
+    mixer = null;
     const clip = gltf.animations.find((a) => a.name === 'assembly');
-    if (clip && info.steps && info.steps.length > 1) {
+    if (clip && info.steps && info.steps.length) {
       mixer = new THREE.AnimationMixer(model);
       action = mixer.clipAction(clip);
       action.play();
     }
-    renderer.setAnimationLoop(frame);
+  }
+
+  async function setModel(url) {
+    wanted = url;
+    await ready;
+    const gltf = await new GLTFLoader().loadAsync(url);
+    if (wanted !== url) return; // another colour was picked meanwhile
+    if (steps) steps.close();
+    wear(gltf);
   }
 
   const pose = (t) => {
@@ -335,14 +353,18 @@ function createFloorAR(info) {
 
   el('exit').onclick = () => session && session.end();
 
+  if (colours) el('bottom').append(colours);
   const ready = load().then(() => {
     if (!mixer) return;
-    steps = window.createSteps(pose, (on) => steps.button.classList.toggle('hidden', on || !placed));
+    steps = window.createSteps(pose, (on) => {
+      steps.button.classList.toggle('hidden', on || !placed);
+      if (colours) colours.classList.toggle('hidden', on);
+    });
     steps.button.classList.add('hidden');
     el('bottom').append(steps.box, steps.button);
   });
 
-  return { ready, start };
+  return { ready, start, setModel };
 }
 
 window.createFloorAR = createFloorAR; // ar.html is plain old JavaScript, so no import there

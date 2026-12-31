@@ -62,8 +62,8 @@ export default async function handler(req, res) {
           validUntil: Date.now() + 15 * 60 * 1000,
         };
         const token = await issueSignedToken({ pathname, operations: ['put'], ...limits });
-        // Shared models are removed after a month
-        return { token, urlOptions: { ...limits, addRandomSuffix: false, allowOverwrite: false, ttlDays: 30 } };
+        // Kept until removed in the Vercel dashboard, so that a model's link goes on working
+        return { token, urlOptions: { ...limits, addRandomSuffix: false, allowOverwrite: false } };
       },
     });
     return res.status(200).json(answer);

@@ -6,7 +6,10 @@ import { useStage } from '../useStage.js';
 import Card from './Card.jsx';
 import Swatches from './Swatches.jsx';
 import Overview from './Overview.jsx';
-import { PartDetail, PartNav } from './PartDetail.jsx';
+import { GuideStep, PartDetail, PartNav } from './PartDetail.jsx';
+import { stepsOf } from '../guide.js';
+import { shownAs } from '../importedProducts.js';
+import { phoneLink } from '../shareStore.js';
 import Toolbar from './Toolbar.jsx';
 import { Back, Close, Mute, Next, Pause, Play, Voice } from './Icons.jsx';
 
@@ -46,7 +49,10 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
 
   const ready = !!product && view.product === product;
   const part = ready ? view.part : null;
-  const activePart = assembly.active && ready ? product.parts[assembly.step] || null : part;
+  // The steps come from the file given at import. A built-in product goes part by part
+  const steps = ready ? stepsOf(product) : [];
+  const current = assembly.active ? steps[assembly.step] || null : null;
+  const activePart = assembly.active && ready && !product.imported ? product.parts.find((p) => p.id === current?.parts[0]) || null : part;
   const dimensions = ready ? stage?.measure() : null;
   active.current = ready;
 
@@ -99,12 +105,14 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
       if (opened.current.stage !== stage || opened.current.id !== product.id) {
         stage.apart = 0;
         stage.work = 0;
-        stage.open(product, true);
+        stage.open(shownAs(product), true);
         opened.current = { stage, id: product.id };
-        setTab(product.id === fresh ? 'ar' : 'parts');
+        setTab('parts');
         if (product.id === fresh) {
           setMini(false);
           onFreshShown();
+          // A new import is uploaded straight away, so its QR code is waiting in the AR tab. The model is shown first
+          setTimeout(() => phoneLink(product, (p) => stage.exportModel(p)).catch((err) => console.warn('AR export failed:', err)), 3500);
         }
       }
       const direction = next ? 1 : previous.current.part ? -1 : 0;
@@ -115,7 +123,7 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
         stage.choose([next.id]);
       } else {
         stage.choose(null);
-        thumbs = pictures.current[product.id] ||= stage.thumbs(product);
+        thumbs = pictures.current[product.id] ||= stage.thumbs(shownAs(product));
       }
       setView({ product, part: next, thumbs, direction });
       setControls({ apart: stage.apart > 0.5, working: stage.work > 0 });
@@ -234,8 +242,8 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
   useEffect(() => {
     if (!assembly.active || !stage || !product || !ready) return;
 
-    const total = product.parts.length;
-    if (assembly.step >= total) {
+    const order = stepsOf(product);
+    if (assembly.step >= order.length) {
       stage.assemble(-1);
       if (!assembly.paused && assembly.voice && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -263,20 +271,21 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
       }
     };
 
+    const step = order[assembly.step];
+    // Without the voice, a written instruction needs time to be read
+    const reading = product.imported && !assembly.voice ? Math.min(7000, step.text.length * 55) : 0;
     const animTimer = setTimeout(() => {
       animDone = true;
       tryAdvance();
-    }, 1650);
+    }, Math.max(1650, reading));
 
     let safetyTimer = null;
     if (assembly.voice && 'speechSynthesis' in window) {
-      const currentPart = product.parts[assembly.step];
       window.speechSynthesis.cancel();
-      const rawDesc = (currentPart.d || '').trim();
-      const cleanDesc = /^imported mesh component/i.test(rawDesc) ? '' : rawDesc;
-      const text = cleanDesc
-        ? `Step ${assembly.step + 1}. ${currentPart.t}. ${cleanDesc}`
-        : `Step ${assembly.step + 1}. ${currentPart.t}.`;
+      const text = [`Step ${assembly.step + 1}`, step.text, (step.detail || '').trim()]
+        .filter(Boolean)
+        .map((line) => line.replace(/[.!?]+$/, ''))
+        .join('. ') + '.';
       const utter = new SpeechSynthesisUtterance(text);
       utter.rate = 1.02;
       utter.onend = () => {
@@ -291,7 +300,7 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
       safetyTimer = setTimeout(() => {
         speechDone = true;
         tryAdvance();
-      }, 9000);
+      }, Math.max(9000, text.length * 100));
     }
 
     return () => {
@@ -388,14 +397,25 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
   };
   const pickColour = (name) => {
     product.colour = name;
-    stage.color(product.colours[name]);
     delete pictures.current[product.id];
-    repaint((n) => n + 1);
-  };
-  const pickFrame = (name) => {
-    product.frame = name;
-    stage.frameColor(product.frames[name]);
-    delete pictures.current[product.id];
+    if (!product.variants) {
+      stage.color(product.colours[name]);
+      repaint((n) => n + 1);
+      return;
+    }
+    // Another colour of an imported model is another file: put it in the studio
+    if (assembly.active) stopAssembly();
+    stopWorkAudio();
+    setDimsOpen(false);
+    stage.setRuler(false);
+    stage.work = 0;
+    stage.open(shownAs(product), false);
+    if (part) stage.choose([part.id]);
+    else {
+      const thumbs = (pictures.current[product.id] = stage.thumbs(shownAs(product)));
+      setView((v) => ({ ...v, thumbs }));
+    }
+    sync();
     repaint((n) => n + 1);
   };
   const openAr = () => {
@@ -404,7 +424,7 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
     setMini(false);
   };
 
-  const screen = ready ? `${product.id}/${activePart?.id ?? ''}` : `loading/${product?.id ?? ''}`;
+  const screen = ready ? `${product.id}/${current ? `step${assembly.step}` : activePart?.id ?? ''}` : `loading/${product?.id ?? ''}`;
 
   return (
     <>
@@ -418,6 +438,7 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
       {product && ready && (
         <Toolbar
           {...controls}
+          canAssemble={steps.length > 0}
           assembling={assembly.active}
           dimsOpen={dimsOpen}
           dimsRef={dimsButton}
@@ -436,7 +457,7 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
         onMini={setMini}
         hidden={!product}
         footer={
-          assembly.active && activePart ? (
+          current ? (
             <div className="foot-row" style={{ width: '100%' }}>
               <button
                 type="button"
@@ -489,6 +510,8 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
             <h1>{product.name}</h1>
             <p className="sub">{product.line}</p>
           </>
+        ) : current && product.imported ? (
+          <GuideStep product={product} step={current} number={assembly.step + 1} total={steps.length} onBack={stopAssembly} />
         ) : activePart ? (
           <PartDetail
             product={product}
@@ -509,7 +532,7 @@ export default function Viewer({ product, partId, moved, onMoved, onRename, fres
         )}
       </Card>
       {product && ready && !assembly.active && !dimsOpen && (
-        <Swatches ref_={swatchEl} product={product} onColour={pickColour} onFrame={pickFrame} onAr={openAr} />
+        <Swatches ref_={swatchEl} product={product} onColour={pickColour} onAr={openAr} />
       )}
       {dimsOpen && product && dimensions && dimCoords && (
         <>

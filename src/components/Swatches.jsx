@@ -16,16 +16,14 @@ function Row({ label, colours, value, onPick }) {
 }
 
 /** Colour squares that stay on screen beside the product only when multiple options exist. */
-export default function Swatches({ ref_, product, onColour, onFrame }) {
+export default function Swatches({ ref_, product, onColour }) {
   const hasColours = product.colours && Object.keys(product.colours).length > 1;
-  const hasFrames = product.frames && Object.keys(product.frames).length > 1;
-  if (!hasColours && !hasFrames) return null;
+  if (!hasColours) return null;
 
   return (
     <div id="swatches" ref={ref_}>
       <div className="rows">
-        {hasColours && <Row label="Color" colours={product.colours} value={product.colour} onPick={onColour} />}
-        {hasFrames && <Row label="Frame" colours={product.frames} value={product.frame} onPick={onFrame} />}
+        <Row label="Color" colours={product.colours} value={product.colour} onPick={onColour} />
       </div>
     </div>
   );
